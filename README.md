@@ -27,11 +27,15 @@
 - 문제가 생긴 칸은 제목이 노랑(주의)이나 빨강(문제)으로 바뀌고, 맨 위 한 줄에 이유가 뜹니다.
 - 네트워크 지연은 공유기, 1.1.1.1, DNS 서버를 1분마다 재고 30 ms 눈금으로 그립니다. 패킷이 빠진 구간은 분홍, 재지 못한 구간은 회색입니다. 위 그림은 인터넷 핑이 끊긴 순간이라 그 칸이 빨갛게 표시됐습니다.
 
-**Usage**는 Claude, Codex 같은 에이전트의 사용 한도를 보여 줍니다.
+**Usage**는 Claude, Codex 같은 에이전트의 사용 한도를 계정마다 카드로 보여 줍니다.
 
 - 추세 범위는 1h, 6h, 24h, 7d, 30d 중에서 고릅니다. 선은 현재 창의 사용률(%), 막대는 구간마다 쓴 양, 점선 세로줄은 창이 시작된 시점입니다.
 - 아래 줄에 지난 1시간, 고른 범위, 현재 창에서 쓴 양이 나옵니다. 한 시간 만에 한도를 거의 다 쓴 것처럼 몰아 쓴 구간도 막대로 바로 보입니다.
-- 기록이 빈 구간은 연한 막대(추정)로 채웁니다.
+- 기록이 빈 구간은 연한 막대(추정)로 채웁니다. 두 출처의 값이 엇갈려 그래프가 오르내려도, 같은 높이까지 다시 오른 것은 한 번만 셉니다.
+- `Open panes`는 지금 열린 에이전트 창의 계정만, `All accounts`는 이 Mac에 있는 계정을 모두 보여 줍니다.
+- 한동안 쓰지 않은 에이전트는 마지막 기록을 흐리게 보여 주고 `stale ~…m ago`라고 적습니다. 위 그림의 Codex가 그런 경우로, 한 번 쓰면 새 값으로 바뀝니다.
+
+> 에이전트 창이 `Open panes`에 안 보이면, Herdr가 그 창을 아직 에이전트로 인식하지 못한 것입니다. Codex가 처음 여는 폴더에서 "Trust this folder?"를 묻고 있을 때가 대표적입니다. 답하고 나면 바로 나타납니다.
 
 ### Git과 diff 창
 
@@ -121,9 +125,19 @@ Herdr98 Sans에는 자주 쓰는 한글 2,350자(KS X 1001)만 넣었습니다. 
 |---|---|---|
 | 폰트 빌드 | `uv` (fonttools는 uv가 받음) | 패널과 터미널이 기본 폰트로 나옴 |
 | Skillshare 탭 | `skillshare` | "skillshare not found" 표시 |
-| Usage 탭 | `~/.local/bin/usagebar` | 오류 표시 |
+| Usage 탭 | `~/.local/bin/usagebar` ([herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage) 릴리스) | 오류 표시 |
+| Usage의 Claude 5h·7d 한도 | Claude Code의 statusLine을 usagebar로 연결 (아래) | Claude 카드에 한도가 안 나옴 |
 | Git 탭 | `git`, PR을 보려면 로그인한 `gh` | 안내 문구 표시 |
 | Explorer, System 탭 | `/usr/bin/python3`, macOS 기본 도구 | |
+
+Claude Code는 한도를 statusLine으로만 알려 주므로, `~/.claude/settings.json`에 아래 항목을 넣어야 Usage 탭에 5h·7d 한도가 나옵니다. Codex는 따로 설정할 것이 없습니다.
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "HERDR_PLUGIN_CONFIG_DIR=$HOME/.config/agent-usage $HOME/.local/bin/usagebar statusline"
+}
+```
 
 ## 구성
 
