@@ -1,0 +1,12 @@
+{
+  "layout:Herdr98_retro": {
+    "cmd-alt-b": "layout.toggle:space-tools",
+    "cmd-shift-n": "herdr-desk.new_agent",
+    "cmd-shift-l": "layout.switch:main",
+    "cmd-alt-1": "herdr-desk.screen1",
+    "cmd-alt-2": "herdr-desk.screen2",
+    "cmd-alt-3": "herdr-desk.screen3",
+    "cmd-alt-4": "herdr-desk.screen4",
+    "cmd-b": "herdr-desk.prefix"
+  }
+}

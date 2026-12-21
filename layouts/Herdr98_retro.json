@@ -1,0 +1,274 @@
+{
+  "id": "root",
+  "type": "column",
+  "children": [
+    {
+      "id": "desk-frame",
+      "type": "block",
+      "content": {
+        "mod": "herdr-desk",
+        "props": {
+          "part": "frame"
+        }
+      },
+      "size": {
+        "px": 18
+      },
+      "window_drag": true
+    },
+    {
+      "id": "screen",
+      "type": "row",
+      "children": [
+        {
+          "id": "space-rail",
+          "type": "column",
+          "children": [
+            {
+              "id": "desk-spaces",
+              "type": "block",
+              "content": {
+                "mod": "herdr-desk",
+                "props": {
+                  "part": "desk98",
+                  "role": "desktop",
+                  "columns": 2
+                }
+              },
+              "size": {
+                "weight": 4
+              },
+              "window_drag": true
+            },
+            {
+              "id": "session-list",
+              "type": "block",
+              "content": {
+                "mod": "herdr-desk",
+                "props": {
+                  "part": "sessions"
+                }
+              },
+              "size": {
+                "weight": 6
+              }
+            }
+          ],
+          "size": {
+            "px": 200
+          },
+          "gap": 8,
+          "resizable": true
+        },
+        {
+          "id": "work-area",
+          "type": "row",
+          "children": [
+            {
+              "id": "document-area",
+              "type": "row",
+              "children": [
+                {
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "header": {
+                        "content": {
+                          "mod": "herdr-desk",
+                          "props": {
+                            "part": "desk98",
+                            "role": "window"
+                          }
+                        },
+                        "reveal": "always",
+                        "height": 18,
+                        "position": "top"
+                      },
+                      "background": "#000000",
+                      "border": {
+                        "width": 3,
+                        "color": "#c0c0c0"
+                      },
+                      "focus": {
+                        "width": 3,
+                        "color": "#c0c0c0"
+                      },
+                      "radius": 0,
+                      "gap": 8,
+                      "lone": true
+                    }
+                  }
+                },
+                {
+                  "id": "markdown-viewer",
+                  "type": "block",
+                  "content": {
+                    "mod": "herdr-desk",
+                    "props": {
+                      "part": "desk98",
+                      "role": "viewer"
+                    }
+                  },
+                  "hidden": true
+                },
+                {
+                  "id": "git-diff",
+                  "type": "block",
+                  "content": {
+                    "mod": "herdr-tools",
+                    "props": {
+                      "part": "git",
+                      "role": "diff"
+                    }
+                  },
+                  "hidden": true
+                }
+              ],
+              "size": {
+                "weight": 2.33561635017395
+              },
+              "gap": 8,
+              "resizable": true
+            },
+            {
+              "id": "space-tools",
+              "type": "column",
+              "children": [
+                {
+                  "id": "tool-nav",
+                  "type": "block",
+                  "content": {
+                    "mod": "herdr-desk",
+                    "props": {
+                      "part": "nav"
+                    }
+                  },
+                  "size": {
+                    "px": 42
+                  }
+                },
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "explorer",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-desk",
+                        "props": {
+                          "part": "explorer"
+                        }
+                      }
+                    },
+                    {
+                      "id": "desk",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-desk",
+                        "props": {
+                          "part": "system",
+                          "mode": "System"
+                        }
+                      }
+                    },
+                    {
+                      "id": "skills",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-tools",
+                        "props": {
+                          "part": "skills"
+                        }
+                      }
+                    },
+                    {
+                      "id": "usage",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-tools",
+                        "props": {
+                          "part": "usage"
+                        }
+                      }
+                    },
+                    {
+                      "id": "git",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-tools",
+                        "props": {
+                          "part": "git"
+                        }
+                      }
+                    }
+                  ],
+                  "active": "explorer"
+                }
+              ],
+              "size": {
+                "weight": 0.664383590221405
+              }
+            }
+          ],
+          "size": {
+            "weight": 9
+          },
+          "gap": 8,
+          "resizable": true
+        }
+      ],
+      "padding": 8,
+      "gap": 8,
+      "resizable": false,
+      "floating": [
+        {
+          "id": "clippy",
+          "content": {
+            "mod": "herdr-desk",
+            "props": {
+              "part": "base",
+              "role": "clippy"
+            }
+          },
+          "edge": "left",
+          "align": "end"
+        }
+      ]
+    },
+    {
+      "id": "taskbar",
+      "type": "block",
+      "content": {
+        "mod": "herdr-desk",
+        "props": {
+          "part": "desk98",
+          "role": "taskbar"
+        }
+      },
+      "size": {
+        "px": 28
+      },
+      "window_drag": true
+    }
+  ],
+  "title": "Herdr98_retro",
+  "background": "#000080",
+  "theme": "Herdr98_retro",
+  "font": "Herdr98 VGA",
+  "font_size": 16,
+  "ui_font": "Herdr98 Sans",
+  "terminal_padding": [
+    4,
+    2
+  ],
+  "terminal_opacity": 0,
+  "titlebar": "none",
+  "traffic_lights": [
+    8,
+    3
+  ],
+  "preview": "layouts/Herdr98_retro.png"
+}

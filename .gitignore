@@ -1,0 +1,8 @@
+.DS_Store
+gpui-kit.d.ts
+jsconfig.json
+node_modules/
+# written on each machine
+mods/herdr-tools/usage/local.json
+# built on each Mac by tools/build-fonts.py
+fonts/

@@ -1,0 +1,24 @@
+desk-git: a Git tab (changes with staging and commit, history, branches, pull requests, fetch / pull / push) and diff window for the Herdr98_retro and Herdr7_custom layouts.
+Made for personal use. It contains code adapted from these projects, all under the
+Apache License, Version 2.0 (LICENSE-Apache-2.0.txt):
+
+- Herdr Desktop (https://github.com/herdrdev/herdr-app), the shipped `changes` mod, version 0.1.21:
+  how the focused terminal's folder and machine are found, the git arguments that read without
+  writing under .git, and the reading of `git status` and `git diff --numstat` (repo.js, git.js).
+- Herdr Power Tools by Stefano Ginella (https://github.com/stefanoginella/herdr-powertools),
+  packages/git-diff/mods/git-diff/diff.js: the diff parser, the row builder, the word comparison
+  and the change number (diff.js), trimmed: no side-by-side rows, expandable gaps or hunk patches.
+  The "viewed" mark and the J/K/V keys follow that mod's diff pane.
+- Herdr Mods by Tawsif Aqib (https://github.com/munza/herdr-mods), better-changes: the idea of a
+  file list in the side panel with the diff in the centre. No code was copied from it.
+  branch-pr (mods/branch-pr/github/model.js, actions/agents.js): the outline of the PRs view
+  (pulls.js, pr.js): reading pull requests through the `gh` CLI, keeping the latest run of each
+  check, and handing a failed check or the unresolved review threads to an agent with a message
+  that names the log to read and marks quoted text as data. Rewritten and much reduced: no Go
+  helper, no comments, reviews, merges or thread resolving, and the message is shown and can be
+  edited before it is sent.
+
+Changes from the originals: rewritten for the Win98 and System 7 skins (w98.js). Every command that changes
+anything is in write.js: git add, git restore --staged, git fetch, and after a confirm dialog git commit,
+a fast-forward to the upstream commit that was shown (pull), and git push, never forced. Staging is per
+file, not per hunk or line.
