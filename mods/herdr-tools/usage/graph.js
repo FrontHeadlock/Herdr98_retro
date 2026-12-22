@@ -75,6 +75,5 @@ export function trendGraph(u, { id, tags, tag, onPick, points, start, range, now
     .child(sunken(bars))
     .child(axis(`per ${slotLabel(range)}`, `top ${top}%`, `max ${percent(peak)}`))
     .child(legend)
-    .child(div().child(points.length ? totals.join(" · ") : "No history yet"))
-    .when(cells.some((c) => c.est), (el) => el.child(div().text_color(C.dim).child("Hatched bars: the app was not recording; the rise is spread over that time.")));
+    .child(div().child(points.length ? totals.join(" · ") : "No history yet"));
 }

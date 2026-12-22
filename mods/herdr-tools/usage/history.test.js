@@ -111,8 +111,7 @@ test("bars estimated across a gap are hatched, and so is their legend mark", asy
   // Six hours ago 80% was left; now 50% is: the 30% used in between was not recorded and is spread over the gap.
   host.files.set(FILE, JSON.stringify({ version: 1, series: { "codex|Codex|5h": [[host.now - 6 * 3600 * 1000, 80]] } }));
   const view = await start();
-  const tree = view.render(host.cx), words = texts(tree);
-  assert.ok(words.includes("Hatched bars: the app was not recording; the rise is spread over that time."), words.join(" | "));
+  const tree = view.render(host.cx);
   const marks = hatched(tree);
   assert.ok(marks.length >= 3, `${marks.length} hatched: some bars and the legend mark`);
   for (const m of marks) assert.equal(m.attrs.paint.color.attrs.args[0], "#000080");
@@ -123,5 +122,4 @@ test("with every bar recorded nothing is hatched but the legend mark", async () 
   await run(3 * 60 * 1000);
   const tree = view.render(host.cx);
   assert.equal(hatched(tree).length, 1);
-  assert.ok(!texts(tree).some((t) => t.startsWith("Hatched bars")));
 });
