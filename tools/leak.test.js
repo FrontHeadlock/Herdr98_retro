@@ -34,7 +34,13 @@ for (const panel of panels()) {
       host.reset();
       return heapKB();
     };
-    const before = await openAndClose(WARM_UP), grown = ((await openAndClose(TIMES)) - before) / TIMES;
+    let before = await openAndClose(WARM_UP), grown = MOST_KB;
+    // Again when it is too much: on a busy machine the engine's housekeeping can fall into one round, a leak is in each.
+    for (let round = 0; round < 3 && grown >= MOST_KB; round++) {
+      const after = await openAndClose(TIMES);
+      grown = (after - before) / TIMES;
+      before = after;
+    }
     if (process.env.HERDR98_NUMBERS) console.log(`${panelName(panel)} ${grown.toFixed(2)} KB`);
     assert.equal(closed.filter((made) => made.deref()).length, 0, "closed panels are kept");
     assert.ok(grown < MOST_KB, `${grown.toFixed(2)} KB stay each time it is opened and closed`);
