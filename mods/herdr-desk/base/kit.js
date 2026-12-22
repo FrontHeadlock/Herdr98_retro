@@ -442,7 +442,7 @@ export function dosPath(path, home) {
 
 // ---- the layout's pixel sizes, kept whole at any zoom
 
-const FIT = { taskbar: 28, desktop: 84 };
+const FIT = { "desk-frame": 18, "tool-nav": 42, taskbar: 28 }; // the bars of layouts/Herdr98_retro.json
 
 /** Sizes the layout's bars in Win98 pixels for this zoom and scale; true if it changed. */
 export function fitLayout() {

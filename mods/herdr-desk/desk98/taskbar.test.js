@@ -33,3 +33,17 @@ test("Close in a tab's right-click menu asks before it ends the tab's programs",
   assert.deepEqual(host.runs, []);
   assert.deepEqual([host.overlays.at(-1).props.kind, host.overlays.at(-1).props.title], ["confirm", "Close Tab"]);
 });
+
+test("Large Fonts makes every bar of the layout as tall as what it draws, and Small Fonts puts it back", async () => {
+  // The bars: the blocks a column gives a height in px.
+  const bars = (n) => (n.children ?? []).flatMap((c) => (n.type === "column" && c.type === "block" && c.size?.px ? [[c.id, c.size.px]] : bars(c)));
+  const shipped = bars(host.layout);
+  assert.deepEqual(shipped.map(([id]) => id), ["desk-frame", "tool-nav", "taskbar"]);
+  const bar = await open({ part: "desk98", role: "taskbar" });
+  for (const scale of [2, 1]) {
+    host.shared.set("win98.scale", scale);
+    bar.render(host.cx);
+    await flush();
+    assert.deepEqual(bars(host.layout), shipped.map(([id, px]) => [id, px * scale]));
+  }
+});
