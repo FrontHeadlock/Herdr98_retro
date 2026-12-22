@@ -1,0 +1,30 @@
+# Claude answers a comment on a pull request or an issue that mentions it: "@claude review the install script".
+# Works on drafts too. Only for people who can write to this repository; asked to change something, it can commit
+# to the pull request's branch.
+# Signs in with the owner's Claude subscription: the secret CLAUDE_CODE_OAUTH_TOKEN, made by `claude setup-token`.
+name: claude
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+jobs:
+  claude:
+    if: >-
+      contains(github.event.comment.body || github.event.review.body, '@claude') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write # the Claude GitHub App, which writes the comments
+      actions: read # the results of the tests
+    steps:
+      - uses: actions/checkout@v7
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
