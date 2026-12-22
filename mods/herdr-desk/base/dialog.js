@@ -6,7 +6,7 @@
 //   shutdown  Shut Down Herdr: stand by, shut down, restart, MS-DOS mode
 //   logoff    back to the main layout
 //   about     About Herdr 98
-//   taskman   Close Program: every terminal, End Task kills it
+//   taskman   Close Program: every terminal, End Task kills the selected one after a question
 //   display   Display Properties: scale, desktop color, sounds, assistant
 //   datetime  Date/Time Properties
 //   mycomputer, network, bin: Explorer-ish windows
@@ -69,6 +69,8 @@ export default class Dialog {
         } catch { /* hc did not answer: only this computer is offered */ }
         cx.notify();
       });
+    // Close Program: the address of the selected terminal, not its row: the rows move up as terminals end.
+    if (this.kind === "taskman") this.picked = this.tasks()[0]?.address;
     if (this.kind === "screen") this.screen(cx);
     if (this.kind === "datetime") cx.timer.every(1000, (cx) => cx.notify());
   }
@@ -171,10 +173,14 @@ export default class Dialog {
       else if (e.key === "right" && this.machines.length) this.pickMachine(1);
       else return;
       if (!(m.control && e.key === "a")) this.fresh = false;
-    } else if (this.kind === "shutdown" || this.kind === "taskman") {
-      const n = this.kind === "shutdown" ? 4 : this.tasks().length;
-      if (e.key === "down") (this.kind === "shutdown" ? (this.choice = (this.choice + 1) % n) : (this.sel = Math.min(n - 1, this.sel + 1)));
-      else if (e.key === "up") (this.kind === "shutdown" ? (this.choice = (this.choice + n - 1) % n) : (this.sel = Math.max(0, this.sel - 1)));
+    } else if (this.kind === "shutdown") {
+      if (e.key === "down") this.choice = (this.choice + 1) % 4;
+      else if (e.key === "up") this.choice = (this.choice + 3) % 4;
+      else return;
+    } else if (this.kind === "taskman") {
+      const tasks = this.tasks(), at = tasks.findIndex((t) => t.address === this.picked);
+      if (e.key === "down") this.picked = tasks[Math.min(tasks.length - 1, at + 1)]?.address;
+      else if (e.key === "up") this.picked = tasks[Math.max(0, at - 1)]?.address;
       else return;
     } else return;
     cx.stop_propagation();
@@ -247,12 +253,14 @@ export default class Dialog {
       .map((t) => ({ address: t.address, name: t.program?.name ?? t.name ?? t.address, program: t.program, status: t.status }));
   }
 
-  endTask() {
-    const t = this.tasks()[this.sel];
-    if (!t) return;
-    run("terminal.kill", { terminal: t.address });
-    sfx("chord");
-    this.sel = Math.max(0, this.sel - 1);
+  // It cannot be undone and an agent may be at work there: asks first, and Enter is No.
+  endTask(t) {
+    openDialog("confirm", {
+      title: "End Task",
+      icon: "warning",
+      text: `Are you sure you want to end '${t.name}' (${t.address})?\nIts program will be ended, with what it is doing.`,
+      buttons: [{ label: "&Yes", act: { run: ["terminal.kill", { terminal: t.address }], sound: "chord" } }, { label: "&No", default: true }],
+    });
   }
 
   // ---- pieces
@@ -490,23 +498,22 @@ export default class Dialog {
   }
 
   renderTaskman(u) {
-    const tasks = this.tasks();
-    if (this.sel >= tasks.length) this.sel = Math.max(0, tasks.length - 1);
+    const tasks = this.tasks(), picked = tasks.find((t) => t.address === this.picked); // none once it has ended
     const list = v_flex()
       .id("tasks")
       .h(u(150))
       .overflow_y_scroll()
       .children(
-        tasks.map((t, i) =>
+        tasks.map((t) =>
           h_flex()
             .id(`task-${t.address}`)
             .h(u(16))
             .px(u(2))
             .gap(u(4))
             .items_center()
-            .when(i === this.sel, (el) => el.bg(C.select).text_color(C.selectText))
+            .when(t === picked, (el) => el.bg(C.select).text_color(C.selectText))
             .on_click((e, cx) => {
-              this.sel = i;
+              this.picked = t.address;
               if (e.click_count >= 2) {
                 this.close();
                 run("agent.focus", { terminal: t.address });
@@ -515,7 +522,7 @@ export default class Dialog {
             })
             .child(programIcon(u, t.program, 16))
             .child(div().flex_1().truncate().child(`${t.name}${t.status ? ` (${t.status})` : ""}`))
-            .child(div().text_color(i === this.sel ? C.selectText : C.dim).child(t.address)),
+            .child(div().text_color(t === picked ? C.selectText : C.dim).child(t.address)),
         ),
       );
     return v_flex()
@@ -528,12 +535,13 @@ export default class Dialog {
       )
       .child(
         this.buttons(u, [
-          this.btn(u, "end", "&End Task", () => this.endTask()),
+          // The second click of a double click asks nothing more.
+          this.btn(u, "end", "&End Task", (e) => e.click_count > 1 || this.endTask(picked), { disabled: !picked }),
           this.btn(u, "sd", "Sh&ut Down", () => {
             this.close();
             openDialog("shutdown", {});
           }),
-          // Enter is this one: End Task ends a terminal, and what works in it, without asking.
+          // Enter is this one, not End Task.
           this.btn(u, "cancel", "Cancel", () => this.close(), { default: true }),
         ]),
       );

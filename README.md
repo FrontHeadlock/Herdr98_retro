@@ -148,7 +148,7 @@ They work while this layout shows.
 | `cmd-alt-b` | Show or hide the right panel |
 | `cmd-shift-l` | Herdr's own `main` layout |
 | `ctrl-escape` | The Start menu |
-| `ctrl-shift-escape` | Close Program: every terminal Herdr runs. End Task takes a click; Enter is Cancel |
+| `ctrl-shift-escape` | Close Program: every terminal Herdr runs. End Task asks first; Enter is Cancel |
 
 ## What it needs
 

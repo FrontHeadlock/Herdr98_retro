@@ -41,7 +41,7 @@ test("Ctrl+Esc opens the Start menu, and closes it again with the menus opened f
   assert.equal(host.overlays.length, 2, "and opens it once more");
 });
 
-test("Ctrl+Shift+Esc opens Close Program, where Enter ends nothing: End Task does, on a click", async () => {
+test("Ctrl+Shift+Esc opens Close Program, where Enter ends nothing and End Task asks first", async () => {
   host.terminals = () => [{ address: "t7", name: "claude", state: "running", status: "working", program: { name: "Claude Code" } }];
   await press("ctrl-shift-escape");
   host.props = host.overlays.at(-1).props;
@@ -51,5 +51,5 @@ test("Ctrl+Shift+Esc opens Close Program, where Enter ends nothing: End Task doe
   view.part.role.key({ key: "enter", modifiers: {} }, host.cx);
   assert.deepEqual([host.runs, host.closedOverlays.length], [[], 1]);
   node(view.render(host.cx), "dlg-end~btn").attrs.on_click({}, host.cx);
-  assert.deepEqual(host.runs, [{ name: "terminal.kill", args: { terminal: "t7" } }]);
+  assert.deepEqual([host.runs, host.overlays.at(-1).props.kind], [[], "confirm"]);
 });
