@@ -37,7 +37,7 @@ export default class Menu {
     // sees it): a binding of our own, deeper in, comes first.
     try {
       cx.bind_keys([{ keystroke: "escape", action: "win98_menu_escape", context: "Win98Menu" }]);
-    } catch {}
+    } catch { /* without the binding Escape is still the app's: it closes the overlay */ }
   }
 
   escape() {

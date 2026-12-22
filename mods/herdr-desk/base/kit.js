@@ -397,7 +397,7 @@ export function perform(act) {
   if (act.shared) setShared(act.shared[0], act.shared[1]);
   if (act.url) {
     const mac = appWindow()?.platform === "macos";
-    exec(mac ? "open" : "xdg-open", [act.url]).catch(() => {});
+    exec(mac ? "open" : "xdg-open", [act.url]).catch(() => { /* no browser came up: nothing here depends on it */ });
   }
 }
 
@@ -411,7 +411,7 @@ export function sfx(name) {
   if (shared("win98.mute") === true) return;
   try {
     playSound(`${ASSETS}/sounds/${name}.mp3`);
-  } catch {}
+  } catch { /* a sound that cannot play is no reason to stop what it belongs to */ }
 }
 
 // ---- state shared by the roles

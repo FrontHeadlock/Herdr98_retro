@@ -1,8 +1,8 @@
 // The Markdown Viewer (role viewer, the layout's markdown-viewer block) and syncDocument, which the always-shown
 // taskbar calls on every render to show/hide `main` and `markdown-viewer` for the active tab:
-//   desk98.docs[tab id] = { path, on, split }  (written by desk98-explorer's open())
+//   desk98.docs[tab id] = { path, on, split }  (written by the Explorer tab's open(), ../explorer/main.js)
 //   none → main only · split false → viewer only · split true → both (drag the border between them).
-// The Git diff window (desk-git, the layout's git-diff block) can hide `main` too: shared `desk-git.full`,
+// The Git diff window (mods/herdr-tools/git, the layout's git-diff block) can hide `main` too: shared `desk-git.full`,
 // which counts only while that block is shown, so a closed diff window never leaves the terminal hidden.
 // Reads with readTextFile (UTF-8, at most 1 MiB). Local files: watchFolder on the parent folder plus a re-read
 // about every 3 s; remote: about every 1.6 s. The 500 ms tick skips reads while the window isn't visible.
@@ -199,7 +199,7 @@ export default class Viewer {
     cx.notify();
   }
   openLink(url) {
-    if (/^https?:\/\//i.test(url)) exec("open", [url]).catch(() => {});
+    if (/^https?:\/\//i.test(url)) exec("open", [url]).catch(() => { /* no browser came up: nothing here depends on it */ });
   }
   render(cx) {
     this.retarget(cx);

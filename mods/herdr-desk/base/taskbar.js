@@ -83,7 +83,7 @@ export default class Taskbar {
         const names = AGENTS.map((a) => a[0]).join(" ");
         const r = await exec("sh", ["-c", `for c in ${names}; do command -v "$c" >/dev/null 2>&1 && echo "$c"; done`]);
         this.installed = r.stdout.split("\n").filter(Boolean);
-      } catch {}
+      } catch { /* no sh: the Start menu lists no agents to start */ }
       cx.notify();
     });
     cx.spawn(async (cx) => {

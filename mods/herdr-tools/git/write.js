@@ -88,7 +88,7 @@ export function writer(exec) {
   // Is HEAD on this branch (a short name; null: on no branch)? The full name is compared: a tag may share the short one.
   const onBranch = async (root, on, name) => {
     let head = null;
-    try { head = (await out(root, on, ["symbolic-ref", "-q", "HEAD"])) || null; } catch {}
+    try { head = (await out(root, on, ["symbolic-ref", "-q", "HEAD"])) || null; } catch { /* it fails when HEAD is on no branch: head stays null */ }
     return name === null ? head === null : head === `refs/heads/${name}`;
   };
   const MOVED = "Another branch is checked out now. Check again.";

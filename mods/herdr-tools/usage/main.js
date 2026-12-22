@@ -1,8 +1,8 @@
 // Agent Usage for herdr-app: the herdr-agent-usage plugin's limits pane as a
-// panel in the right column (docs/design/herdr-app/SPEC.md).
+// panel in the right column (github.com/senna-lang/herdr-agent-usage, app/).
 //
 // Herdr98_retro: drawn with Win98 parts (w98.js) as the panel-body child `usage` of the
-// space-tools column (toasts are polled by desk-nav). Adds Claude's monthly spend
+// space-tools column. Adds Claude's monthly spend
 // (`python3 -I ~/.claude/spend/spend.py --json`: a person's own script, so it runs only
 // after its Spend option, shown when the script is there, is set to On; a failure only
 // hides that card) and a usage history (~/.config/agent-usage/history.json: a sample every minute,
@@ -10,15 +10,16 @@
 // ./history.js) drawn as a 1h/6h/24h/7d/30d trend: % used of the
 // window as a line, % used in each slot as bars, and the totals for the last hour, the
 // current window and the range. A rise nothing recorded (counted from the window's start)
-// is drawn lighter as an estimate (./trend.js).
+// is drawn hatched as an estimate (./trend.js).
 //
 // Data comes from the usagebar binary: `collect --format v1` for the panel
-// (docs/collect-json-v1.md). Toasts are polled by the always-shown tabs mod.
+// (its docs/collect-json-v1.md). The usage toasts are polled by the tab row, which
+// is always shown (mods/herdr-desk/nav); this panel only holds their Alerts option.
 // Collect runs every 15 s while the panel shows and every 60 s while hidden.
 // `watchFiles` are exact Claude cache files: the parent folder is watched and
 // a change counts only when that file's content changes. `watchDirs` are Codex
-// sessions trees. Paths come from local.json next to this file (written by
-// scripts/herdr-app-install.sh), else the defaults below.
+// sessions trees. Paths come from local.json next to this file (written by hand:
+// see the README), else the defaults below.
 // The pure data-to-display logic lives in ./model.js (tested with `node --test`).
 
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
@@ -563,7 +564,7 @@ export default class AgentUsage extends View {
     if ((this.report?.lowCachePanes ?? []).length) list.child(div().text_color(C.warnText).child(lowCacheText(this.report)));
     const footer = h_flex().gap(u(3)).items_center()
       .child(statusBar(u, [this.busy ? "Refreshing..." : footerText(this.updatedAt, this.busy, VISIBLE_MS)]).flex_1().min_w(0))
-      .child(btn("au-update", "Update...", false, () => exec("open", ["https://github.com/senna-lang/herdr-agent-usage/releases"]).catch(() => {}), { h: 19, tooltip: "herdr-agent-usage releases" }));
+      .child(btn("au-update", "Update...", false, () => exec("open", ["https://github.com/senna-lang/herdr-agent-usage/releases"]).catch(() => { /* no browser came up */ }), { h: 19, tooltip: "herdr-agent-usage releases" }));
     return page(u, v_flex().id("agent-usage").size_full().min_h(0).p(u(6)).gap(u(5)).track_focus(this.handle)
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => { if (e.key === "r") { this.refresh(cx); cx.stop_propagation(); } })

@@ -1,10 +1,11 @@
-// space-desk, mode "System": this Mac's CPU, memory, GPU, disk, top programs, network latency and temperature.
+// The System tab: this Mac's CPU, memory, GPU, disk, top programs, network latency and temperature.
 // One /usr/bin/python3 script (measure.js) with separate jobs: the quick readings (CPU from the kernel's tick
 // counters, compared with the reading before; vm_stat, sysctl, memory_pressure, ioreg for the Apple GPU, the Data
 // volume, ps for the top programs, and the temperature), the network probes (router and 1.1.1.1 ping, three DNS
 // queries to the Mac's DNS server), and once the model and volume names.
-// When (measure.js, due): the quick readings every 15 s while the System tab is in view, else only the temperature once a minute; the
-// network probes once a minute for as long as the layout runs, whatever tab is shown, so no graph has holes.
+// When (measure.js, due): the quick readings every 15 s while the System tab is in view, else only the
+// temperature once a minute; the network probes once a minute for as long as the layout runs, whatever tab is
+// shown, so no graph has holes.
 // The probes are all that leaves the Mac, and the Network box has a button that turns them off (kept in the mod's
 // localStorage as net = "off"): then no ping or DNS query is sent and the box says so.
 // Four boxes, each with a title strip that turns olive (warning) or red (problem), and a line under the header
@@ -13,10 +14,10 @@
 //   Programs    the three busiest and the three largest, by app (every helper of an app counts as that app)
 //   Network     router, internet and DNS on one line chart (last 30 min, worst sample per minute) on a 30 ms
 //               scale with a gridline every 10 ms (wider when a probe goes past it), red columns where a probe
-//               lost packets, gray where nothing was measured, and a sentence on where a problem likely is
+//               lost packets, gray where nothing was measured; where a problem likely is, is in the header line
 //   Temperature the hottest CPU die per minute with macOS's thermal pressure level
 // Bars past 85% turn red; memory turns red at 70% used. Hidden, the panel measures but does not redraw.
-// Everything fits the panel's height without scrolling; the network chart is the tallest part (NET_H).
+// The boxes scroll when the panel is too short for them (sys-rows); the network chart is the tallest part (NET_H).
 // The layout of the boxes follows the Windows build's System tab (Herdr-win98, F6); the readings are the Mac's own.
 
 import { View, div, PathBuilder } from "gpui-kit";
@@ -177,7 +178,7 @@ export default class SpaceDesk extends View {
     for (const key of Object.keys(this.hist)) if (+key <= minute(Date.now()) - HISTORY) delete this.hist[key];
     try {
       localStorage.setItem("hist", JSON.stringify(this.hist));
-    } catch {}
+    } catch { /* storage is full or off: the graphs start over after a restart */ }
   }
   closed() {
     return Boolean(find(layout(), PANEL)?.hidden);

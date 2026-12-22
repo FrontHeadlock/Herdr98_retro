@@ -1,4 +1,4 @@
-// desk-agent: the "New Agent" dialog of the Herdr98_retro layout, opened as an overlay by their menus, the
+// The "New Agent" dialog of the Herdr98_retro layout, opened as an overlay by the Start and desktop menus, the
 // Explorer and the Git tab (props: overlay, and optionally folder, cwd, space, on). It asks which agents (one or
 // several), in which folder, with what first message, whether each gets a new worktree of the repository, and
 // whether they open as tabs of the shown space or in a new space, in front or in the background. Start then
@@ -53,10 +53,10 @@ export default class NewAgent extends View {
         // The limits, as the Usage panel reads them. Without its collector the dialog just says nothing about them.
         try {
           let paths = { binary: `${home()}/.local/bin/usagebar`, configDir: `${home()}/.config/agent-usage` };
-          try { paths = checkedPaths(paths, JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}")).paths; } catch {}
+          try { paths = checkedPaths(paths, JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}")).paths; } catch { /* no local.json, or not JSON: the defaults */ }
           const r = await exec("/usr/bin/env", [`HERDR_PLUGIN_CONFIG_DIR=${paths.configDir}`, paths.binary, "collect", "--format", "v1", "--all"], { on: null, timeout: 8000 });
           if (r.code === 0) this.report = JSON.parse(r.stdout);
-        } catch {}
+        } catch { /* no usagebar, or an answer that is not JSON: no limits are shown */ }
         c.notify();
       });
     }
@@ -75,7 +75,7 @@ export default class NewAgent extends View {
     this.repoFor = folder; this.probing = true;
     cx.spawn(async (c) => {
       let repo = null;
-      if (folder.startsWith("/")) { try { repo = await wt.repoOf(folder, this.on); } catch {} }
+      if (folder.startsWith("/")) { try { repo = await wt.repoOf(folder, this.on); } catch { /* no such folder, or no git: not a repository; Start checks again and says why */ } }
       this.probing = false;
       // The box may have changed meanwhile: then this answer is for other text, and the next tick asks again.
       // The worktree tick stays as the person set it; Start refuses a folder that is not a repository.

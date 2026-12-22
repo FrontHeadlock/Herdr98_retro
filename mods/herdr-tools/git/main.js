@@ -1,5 +1,5 @@
 // Git for the right panel of the Herdr98_retro layout, drawn with w98.js:
-//   (no role)   the Git tab: the focused terminal's repository and branch, with three views: the files changed
+//   (no role)   the Git tab: the focused terminal's repository and branch, with four views: the files changed
 //               against HEAD (Changes), the commits (History), the branches and worktrees (Branches), and the
 //               open pull requests on GitHub with their checks (PRs)
 //   diff        the diff window beside the terminal (the layout's git-diff block)

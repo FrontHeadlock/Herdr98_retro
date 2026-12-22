@@ -1,14 +1,14 @@
 // Herdr98_retro's taskbar: the shipped win98 taskbar plus Notepad (quick launch, Start menu, a window button,
 // its global window) and syncDocument, which shows/hides main and markdown-viewer for the active tab.
 // It also takes two layout keys (keys.json, layout:Herdr98_retro):
-//   desk98.screen1..4  cmd-alt-1..4: which outer columns show (space-rail, space-tools); the tab is left alone
-//   desk98.prefix      cmd-b: a tmux-style prefix popup (role prefix) at the bottom; the next key acts on
+//   herdr-desk.screen1..4  cmd-alt-1..4: which outer columns show (space-rail, space-tools); the tab is left alone
+//   herdr-desk.prefix      cmd-b: a tmux-style prefix popup (role prefix) at the bottom; the next key acts on
 //                      the focused terminal pane (split, move, zoom, close, tabs). See "Screen commands".
 //
 // The taskbar: Start, Quick Launch, the shown space's tabs as windows (the
 // shown one pressed in; click it to minimize = settle), open games, and the
 // tray: agents, the speaker, the clock. It also owns the layout's key
-// commands ("win98.<command>" in keys.json) and plays the startup sound.
+// commands ("herdr-desk.<command>" in keys.json) and plays the startup sound.
 
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -95,7 +95,7 @@ export default class Taskbar {
         const names = AGENTS.map((a) => a[0]).join(" ");
         const r = await exec("sh", ["-c", `for c in ${names}; do command -v "$c" >/dev/null 2>&1 && echo "$c"; done`]);
         this.installed = r.stdout.split("\n").filter(Boolean);
-      } catch {}
+      } catch { /* no sh: the Start menu lists no agents to start */ }
       cx.notify();
     });
     cx.spawn(async (cx) => {

@@ -46,7 +46,7 @@ export async function findRoot(cwd, on) {
   try {
     const r = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on, timeout: TIMEOUT });
     if (r.code === 0) root = r.stdout.trim() || null;
-  } catch {}
+  } catch { /* no git there, or the folder is gone: not in a repository */ }
   if (store.roots.size > 200) store.roots.clear();
   store.roots.set(key, { root, at: now });
   return root;
@@ -95,7 +95,7 @@ export async function fileDiff(state, file) {
   const { root, on } = state;
   if (file.fresh || (!state.hasHead && file.status === "A")) {
     let text = null;
-    try { text = await readTextFile(`${root}/${file.path}`, { on }); } catch {}
+    try { text = await readTextFile(`${root}/${file.path}`, { on }); } catch { /* the note below says it cannot be shown */ }
     if (text === null) return { ...diff.added(""), note: "Cannot show this file (binary, larger than 1 MB, or unreadable)." };
     if (text.includes("\0")) return { ...diff.added(""), binary: true, note: "Binary file: no text to show." };
     return diff.added(text);
@@ -173,7 +173,7 @@ export async function commitDiff(root, on, c, file) {
 export async function refs(root, on) {
   const branches = parseRefs(await run1(root, on, ["for-each-ref", "--sort=-committerdate", "--count=200", `--format=${REF_FORMAT}`, "refs/heads"]));
   let worktrees = [];
-  try { worktrees = parseWorktrees(await run1(root, on, ["worktree", "list", "--porcelain"])); } catch {}
+  try { worktrees = parseWorktrees(await run1(root, on, ["worktree", "list", "--porcelain"])); } catch { /* the branches still show; the view says the worktrees could not be read */ }
   return { branches, worktrees };
 }
 
@@ -216,7 +216,7 @@ export async function recipients(root, on) {
   }).sort((x, y) => Number(y.here) - Number(x.here) || Number(y.agent.status === "idle") - Number(x.agent.status === "idle"));
   let fresh = [];
   if (!on) {
-    try { fresh = (await knownAgents({ on: null })).filter((a) => a.installed && a.run?.length).map((a) => ({ id: `n:${a.key}`, name: `New ${a.name}`, where: "in a new tab, in this repository", here: false, start: a })); } catch {}
+    try { fresh = (await knownAgents({ on: null })).filter((a) => a.installed && a.run?.length).map((a) => ({ id: `n:${a.key}`, name: `New ${a.name}`, where: "in a new tab, in this repository", here: false, start: a })); } catch { /* the agents that are running are still offered */ }
   }
   return [...running, ...fresh];
 }
@@ -232,14 +232,14 @@ export async function deliver(to, text, root) {
   if (r.code !== 0) {
     const said = (r.stderr || r.stdout || "").trim();
     let message = said.split("\n")[0];
-    try { message = JSON.parse(said).error?.message ?? message; } catch {}
+    try { message = JSON.parse(said).error?.message ?? message; } catch { /* plain text: its first line is the message */ }
     throw new Error(message || "hc send failed");
   }
   return `Sent to ${to.name}.`;
 }
 
 /** Opens a web page in the person's browser (this computer). */
-export function browse(url) { if (/^https?:\/\//i.test(url)) exec("open", [url]).catch(() => {}); }
+export function browse(url) { if (/^https?:\/\//i.test(url)) exec("open", [url]).catch(() => { /* no browser came up: nothing here depends on it */ }); }
 
 /** How many terminals are in a folder or below it, on a machine. */
 export function terminalsIn(path, on) {
@@ -251,26 +251,27 @@ export function terminalsIn(path, on) {
 }
 
 /**
- * The mod's commands (keys.json, `herdr-app do`, other mods' run()). Every copy on screen receives each one: the
- * ones that set shared state do the same thing twice, and the diff window's own are left to it (`act`).
- *   desk-git.show:<folder>   show that folder's repository in the Git tab and stay on it
- *   desk-git.follow          follow the focused terminal again
- *   desk-git.diff:<file>     show a changed file (absolute path) in the diff window; with @<full commit id>
- *                            after the path, what that commit changed in it
- *   desk-git.view:<name>     the Git tab's view: changes, history, branches or pulls
- *   desk-git.stage:<file>    stages a changed file of the shown repository (absolute path); desk-git.unstage:<file>
- *   desk-git.message:<text>  puts a commit message in the Changes view's box (an agent can propose one)
- *   desk-git.commit          opens the commit confirm dialog with the typed message. It never commits: that is a click.
- *   desk-git.fetch           fetches the shown repository's remote
- *   desk-git.pull · push     open the pull or push confirm dialog. They never pull or push: that is a click.
- *   desk-git.tree:<folder>   opens the confirm dialog that removes that worktree (absolute path); desk-git.prune
- *                            the one that forgets worktrees whose folders are gone; desk-git.branch:<name> the one
- *                            that deletes that local branch. None of them does it: that is a click.
- *   desk-git.pr:<number>     the PRs view, on that pull request
- *   desk-git.ask:<what>      opens the message for an agent about the shown pull request: `check` (its first
- *                            failed check) or `threads` (its unresolved review threads). Sending stays a click.
- *   desk-git.next · prev · viewed · stage · full · refresh · close   the diff window's buttons, for keys.json
- *   desk-git.focus           (pane.go) give the diff window the keyboard: `focus` is called for it
+ * The Git tab's commands, under this mod's name (keys.json, `herdr-app do`, other mods' run()). Every copy on
+ * screen receives each one: the ones that set shared state do the same thing twice, and the diff window's own are
+ * left to it (`act`).
+ *   herdr-tools.show:<folder>   show that folder's repository in the Git tab and stay on it
+ *   herdr-tools.follow          follow the focused terminal again
+ *   herdr-tools.diff:<file>     show a changed file (absolute path) in the diff window; with @<full commit id>
+ *                               after the path, what that commit changed in it
+ *   herdr-tools.view:<name>     the Git tab's view: changes, history, branches or pulls
+ *   herdr-tools.stage:<file>    stages a changed file of the shown repository (absolute path); herdr-tools.unstage:<file>
+ *   herdr-tools.message:<text>  puts a commit message in the Changes view's box (an agent can propose one)
+ *   herdr-tools.commit          opens the commit confirm dialog with the typed message. It never commits: that is a click.
+ *   herdr-tools.fetch           fetches the shown repository's remote
+ *   herdr-tools.pull · push     open the pull or push confirm dialog. They never pull or push: that is a click.
+ *   herdr-tools.tree:<folder>   opens the confirm dialog that removes that worktree (absolute path); herdr-tools.prune
+ *                               the one that forgets worktrees whose folders are gone; herdr-tools.branch:<name> the one
+ *                               that deletes that local branch. None of them does it: that is a click.
+ *   herdr-tools.pr:<number>     the PRs view, on that pull request
+ *   herdr-tools.ask:<what>      opens the message for an agent about the shown pull request: `check` (its first
+ *                               failed check) or `threads` (its unresolved review threads). Sending stays a click.
+ *   herdr-tools.next · prev · viewed · stage · full · refresh · close   the diff window's buttons, for keys.json
+ *   herdr-tools.focus           (pane.go) give the diff window the keyboard: `focus` is called for it
  */
 export function commands(cx, focus, act, panel) {
   cx.spawn(async (c) => {
@@ -353,7 +354,7 @@ export class Follow {
           const marks = shared(VIEWED), next = dropChanged(marks, on, root, paths);
           if (next !== marks) setShared(VIEWED, next);
         }
-      } catch {}
+      } catch { /* the folder cannot be watched: the read every 10 s goes on without it */ }
       if (this.token === token) this.token = null;
     });
   }

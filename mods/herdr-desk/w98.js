@@ -192,7 +192,7 @@ export function win98Icon(u, name, size = 16) {
 // ---- window pieces for panels that span several layout blocks
 
 // Bevel layers on the left and right, and on the top and bottom only when asked: a window or tab page whose
-// top is drawn by the block above it (desk-nav) and whose bottom by the block below.
+// top is drawn by the block above it (the tab row, herdr-desk/nav) and whose bottom by the block below.
 function sides(u, kind, content, o = {}) {
   let el = content;
   const layers = BEVEL[kind];
@@ -207,7 +207,7 @@ function sides(u, kind, content, o = {}) {
   return el;
 }
 
-/** The top of the right panel's window (frame, no bottom): desk-nav puts the title bar and tabs in it. */
+/** The top of the right panel's window (frame, no bottom): the tab row (herdr-desk/nav) puts the title bar and tabs in it. */
 export function windowTop(u, content) {
   return div().size_full().flex().flex_col().bg(C.face).child(sides(u, "window", content, { top: true }));
 }

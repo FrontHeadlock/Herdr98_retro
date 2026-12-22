@@ -67,7 +67,7 @@ export default class Dialog {
         try {
           const r = await hc(["machine", "ls", "--json"]);
           this.machines = r.code === 0 ? (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary) : [];
-        } catch {}
+        } catch { /* hc did not answer: only this computer is offered */ }
         cx.notify();
       });
     if (this.kind === "screen") this.screen(cx);

@@ -60,7 +60,7 @@ export default class DeskNav extends View {
           ...checkedPaths(this.paths, JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}")).paths,
           openCommand: "herdr-desk.open-usage",
         };
-      } catch {}
+      } catch { /* no local.json, or not JSON: the defaults */ }
       this.poll(c);
     });
     this.away = 0;

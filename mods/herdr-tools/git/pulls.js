@@ -107,7 +107,7 @@ export class PullsView {
     this.input.set_value(text);
     cx.spawn(async (c) => {
       let to = [];
-      try { to = await recipients(s.root, s.on); } catch {}
+      try { to = await recipients(s.root, s.on); } catch { /* nobody to offer: the view says so */ }
       if (!this.compose) return;
       this.compose.to = to;
       // Only an agent already working in this repository is chosen ahead: any other one is the person's pick.

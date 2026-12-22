@@ -1,4 +1,4 @@
-// The Git tab of the right panel: the repository the focused terminal is in and its branch, then one of three
+// The Git tab of the right panel: the repository the focused terminal is in and its branch, then one of four
 // views (shared `desk-git.view`): Changes, the files that differ from HEAD with their lines added and removed;
 // History and Branches (views.js); PRs, the repository's open pull requests on GitHub (pulls.js). A click on a file shows its change in the diff window
 // (the layout's git-diff block, viewer.js); the box in front of a file marks it as viewed.
@@ -39,7 +39,7 @@ export default class Panel {
   // The block is closing: stop watching the repository.
   cleanup() { this.watch.stop(); }
 
-  // desk-git.pr:<number>, ask:<check|threads>, stage:<file>, unstage:<file> and commit, which only the Git tab answers.
+  // herdr-tools.pr:<number>, ask:<check|threads>, stage:<file>, unstage:<file> and commit, which only the Git tab answers.
   command(cmd, cx) {
     const s = this.state;
     if (cmd.startsWith("pr:")) {
