@@ -8,220 +8,115 @@ import { h_flex, v_flex } from "gpui-base";
 import { spaces, panes, agents, terminals, run } from "herdr";
 import { C, unit, root, bevel, statusBar, titleBar, brand, win98Icon } from "../w98.js";
 
-// word, fill, icon, live. Agent states that matter are a filled tag (white bold text on the state's color), so a
-// glance down the column tells working from finished from waiting; the quiet states are an icon and dark gray text
-// on the list's white. A working tag stands still; one that needs you blinks its words, in steps (LIVE). Not a
-// fade: a fade redraws the window on every frame of the screen for as long as an agent works, which was most of
-// what the app spent drawing.
+// [word, fill, icon] of each state. The states that matter are a filled tag (white bold words on the state's
+// color), so a glance down the column tells working from finished from waiting; the quiet ones are an icon and gray
+// words on the list's white. A tag stands still but for the one that needs you, whose words blink in steps: a fade
+// redraws the window on every frame for as long as it lasts, which was most of what the app spent drawing.
 const STATE = {
-  working: ["Working", "#008000", "win:hourglass", true],
-  blocked: ["Needs you", "#c00000", "win:warn-badge", true],
-  error: ["Error", "#c00000", "win:error", false],
-  done: ["Done", "#000080", "win:check-badge", false],
-  idle: ["Idle", null, "idle", false],
-  shell: ["Shell", null, "prompt", false],
-  unknown: ["Unknown", null, "idle", false],
+  working: ["Working", "#008000", "hourglass"],
+  blocked: ["Needs you", "#c00000", "warn-badge"],
+  error: ["Error", "#c00000", "error"],
+  done: ["Done", "#000080", "check-badge"],
+  idle: ["Idle", null, "idle"],
+  shell: ["Shell", null, "prompt"],
+  unknown: ["Unknown", null, "idle"],
 };
-const LIVE = { blocked: [["Needs you", "Needs you", "Needs you", ""], 350] };
+const BLINK = [["Needs you", "Needs you", "Needs you", ""], 350];
 const STATUS_W = 80;
-const BRAND = new Set(["claude", "codex"]);
+const BRANDS = ["claude", "codex"];
 
-function kind(p, a, t) {
-  if (/^(error|failed|crashed)$/.test(String(t?.state ?? ""))) return "error";
-  const s = a?.status ?? p.status;
-  if (s) return s;
-  if (p.program?.shell) return "shell";
-  return "unknown";
-}
-function glyph(u, program) {
-  if (!program || !BRAND.has(program.key) || !program.icon) return win98Icon(u, "dos", 16);
-  if (program.tint)
-    return div()
-      .flex_none()
-      .w(u(16))
-      .h(u(16))
-      .bg(program.tile ?? C.navy)
-      .flex()
-      .items_center()
-      .justify_center()
-      .child(
-        svg(program.icon)
-          .w(u(12))
-          .h(u(12))
-          .text_color(program.color ?? C.white),
-      );
-  return brand(program.icon, u(16));
+const spaceName = (space) => (space.name === "~" ? "Home" : space.name);
+
+function stateOf(pane, agent, terminal) {
+  if (/^(error|failed|crashed)$/.test(terminal?.state ?? "")) return "error";
+  const state = agent?.status ?? pane.status ?? (pane.program?.shell ? "shell" : "unknown");
+  return state in STATE ? state : "unknown";
 }
 
-export default class SpaceSessions extends View {
+function programIcon(u, program) {
+  if (!BRANDS.includes(program?.key) || !program.icon) return win98Icon(u, "dos", 16);
+  if (!program.tint) return brand(program.icon, u(16));
+  return div().flex_none().w(u(16)).h(u(16)).bg(program.tile ?? C.navy).flex().items_center().justify_center()
+    .child(svg(program.icon).w(u(12)).h(u(12)).text_color(program.color ?? C.white));
+}
+
+export default class Sessions extends View {
   render() {
-    const u = unit(),
-      all = panes(),
-      byAgent = new Map(agents().map((a) => [a.address, a])),
-      byTerm = new Map(terminals().map((t) => [t.address, t]));
-    const list = v_flex().id("sessions-list").flex_1().min_h(0).overflow_y_scroll().py(u(1));
-    let n = 0;
-    const tally = {};
-    for (const sp of spaces()) {
-      const rows = [];
-      for (const tab of sp.tabs)
-        for (const p of all.filter((p) => p.tab === tab.id && p.terminal)) {
-          const a = byAgent.get(p.terminal),
-            t = byTerm.get(p.terminal),
-            k = kind(p, a, t),
-            [word, color, ico, live] = STATE[k] ?? STATE.unknown;
-          const name = p.name || (tab.named ? tab.name : null) || p.program?.name || p.title || "Terminal",
-            sel = sp.active && tab.active && p.focused;
-          tally[k] = (tally[k] ?? 0) + 1;
-          rows.push({
-            k: `ses-${p.pane}`,
-            sel,
-            name,
-            color,
-            word,
-            ico,
-            live,
-            state: k,
-            program: p.program,
-            tip: `${name} - ${word} - ${sp.name} \\ ${tab.name}${p.cwd ? ` (${p.cwd})` : ""}`,
-            go: () => {
-              run("space.select", { id: sp.id });
-              run("tab.select", { id: tab.id });
-              run("pane.focus", { pane: p.pane });
-            },
-          });
-        }
-      n += rows.length;
-      list.child(
-        h_flex()
-          .id(`ses-sp-${sp.id}`)
-          .h(u(18))
-          .px(u(3))
-          .gap(u(4))
-          .items_center()
-          .on_click(() => run("space.select", { id: sp.id }))
-          .child(win98Icon(u, sp.active ? "folder-open" : "folder", 16))
-          .child(
-            div()
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .when(sp.active, (el) => el.font_weight(700))
-              .child(`${sp.name === "~" ? "Home" : sp.name} (${rows.length})`),
-          ),
-      );
-      // Tree lines: a dotted trunk under the folder icon and a dotted branch to each row; the last row ends the trunk.
-      const dots = (vertical) =>
-        div()
-          .flex_none()
-          .border_color(C.shadow)
-          .border_dashed()
-          .map((el) => (vertical ? el.w(0).border_l(u(1)) : el.h(0).border_t(u(1))));
-      rows.forEach((r, i) => {
-        const last = i === rows.length - 1;
-        const ico = r.ico.startsWith("win:")
-          ? win98Icon(u, r.ico.slice(4), 16)
-          : image(`mods/herdr-desk/sessions/icons/${r.ico}.svg`).flex_none().w(u(16)).h(u(16));
-        const status = div()
-          .flex_none()
-          .w(u(STATUS_W))
-          .h_full()
-          .py(u(1))
-          .pr(u(1))
-          .child(
-            h_flex()
-              .size_full()
-              .pl(u(1))
-              .gap(u(2))
-              .items_center()
-              .when(Boolean(r.color), (el) => el.bg(r.color))
-              .child(ico)
-              .child(
-                div()
-                  .flex_1()
-                  .min_w(0)
-                  .truncate()
-                  .text_color(r.color ? C.white : "#404040")
-                  .when(Boolean(r.color), (el) => el.font_weight(700))
-                  .map((el) => (r.live && LIVE[r.state] ? el.frames(...LIVE[r.state]) : el.child(r.word))),
-              ),
-          );
-        list.child(
-          h_flex()
-            .id(r.k)
-            .h(u(18))
-            .items_center()
-            .tooltip(r.tip)
-            .on_click(r.go)
-            .child(
-              div()
-                .relative()
-                .flex_none()
-                .w(u(18))
-                .h_full()
-                .child(
-                  dots(true)
-                    .absolute()
-                    .left(u(10))
-                    .top(0)
-                    .map((el) => (last ? el.h(u(9)) : el.h_full())),
-                )
-                .child(dots(false).absolute().left(u(11)).top(u(9)).w(u(7))),
-            )
-            .child(
-              h_flex()
-                .flex_1()
-                .min_w(0)
-                .h(u(16))
-                .gap(u(3))
-                .items_center()
-                .child(glyph(u, r.program))
-                .child(
-                  div()
-                    .flex_none()
-                    .max_w_full()
-                    .truncate()
-                    .px(u(2))
-                    .bg(r.sel ? C.navy : "#00000000")
-                    .text_color(r.sel ? C.white : C.text)
-                    .child(r.name),
-                ),
-            )
-            .child(status),
-        );
-      });
-    }
+    const u = unit(), groups = this.read(), all = groups.flatMap((g) => g.rows);
+    const list = v_flex().id("sessions-list").flex_1().min_h(0).overflow_y_scroll().py(u(1))
+      .children(groups.flatMap(({ space, rows }) => [this.folder(u, space, rows.length), ...rows.map((row, i) => this.row(u, row, i === rows.length - 1))]));
     // Details view: a header button over each column, as in a Win98 list.
-    const head = h_flex()
-      .flex_none()
-      .h(u(17))
-      .child(
-        bevel(u, "raised", div().px(u(4)).child("Name"), { pad: 0, bg: C.face })
-          .flex_1()
-          .min_w(0),
-      )
-      .child(
-        bevel(u, "raised", div().px(u(4)).child("Status"), { pad: 0, bg: C.face })
-          .flex_none()
-          .w(u(STATUS_W)),
-      );
-    const busy = tally.working ?? 0,
-      need = (tally.blocked ?? 0) + (tally.error ?? 0),
-      done = tally.done ?? 0;
-    const sum = need ? `${need} need${need === 1 ? "s" : ""} you` : busy ? `${busy} working` : done ? `${done} done` : "All idle";
-    const body = v_flex()
-      .size_full()
-      .gap(u(1))
+    const column = (label) => bevel(u, "raised", div().px(u(4)).child(label), { pad: 0, bg: C.face });
+    const head = h_flex().flex_none().h(u(17)).child(column("Name").flex_1().min_w(0)).child(column("Status").flex_none().w(u(STATUS_W)));
+    const body = v_flex().size_full().gap(u(1))
       .child(titleBar(u, { id: "sessions-title", title: "Sessions", icon: win98Icon(u, "folder", 16) }))
       .child(bevel(u, "field", v_flex().size_full().child(head).child(list), { pad: 0, bg: C.white }).flex_1().min_h(0))
-      .child(statusBar(u, [`${n} session${n === 1 ? "" : "s"}`, [sum, STATUS_W + 2]]));
-    return root(
-      u,
-      v_flex()
-        .size_full()
-        .bg(C.face)
-        .p(u(2))
-        .child(bevel(u, "window", body, { pad: 1, bg: C.face }).flex_1().min_h(0)),
-    );
+      .child(statusBar(u, [`${all.length} session${all.length === 1 ? "" : "s"}`, [this.summary(all), STATUS_W + 2]]));
+    return root(u, v_flex().size_full().bg(C.face).p(u(2)).child(bevel(u, "window", body, { pad: 1, bg: C.face }).flex_1().min_h(0)));
+  }
+
+  // Every space with its rows, in the order Herdr has them.
+  read() {
+    const all = panes().filter((p) => p.terminal);
+    const agentAt = new Map(agents().map((a) => [a.address, a])), terminalAt = new Map(terminals().map((t) => [t.address, t]));
+    return spaces().map((space) => ({
+      space,
+      rows: space.tabs.flatMap((tab) => all.filter((p) => p.tab === tab.id).map((pane) => ({
+        space, tab, pane,
+        name: pane.name || (tab.named && tab.name) || pane.program?.name || pane.title || "Terminal",
+        state: stateOf(pane, agentAt.get(pane.terminal), terminalAt.get(pane.terminal)),
+      }))),
+    }));
+  }
+
+  // What matters most, for the status bar.
+  summary(rows) {
+    const count = (...states) => rows.filter((r) => states.includes(r.state)).length;
+    const waiting = count("blocked", "error"), working = count("working"), done = count("done");
+    if (waiting) return `${waiting} need${waiting === 1 ? "s" : ""} you`;
+    return working ? `${working} working` : done ? `${done} done` : "All idle";
+  }
+
+  folder(u, space, count) {
+    return h_flex().id(`ses-sp-${space.id}`).h(u(18)).px(u(3)).gap(u(4)).items_center()
+      .on_click(() => run("space.select", { id: space.id }))
+      .child(win98Icon(u, space.active ? "folder-open" : "folder", 16))
+      .child(div().flex_1().min_w(0).truncate().when(space.active, (el) => el.font_weight(700)).child(`${spaceName(space)} (${count})`));
+  }
+
+  row(u, { space, tab, pane, name, state }, last) {
+    const selected = space.active && tab.active && pane.focused;
+    const go = () => {
+      run("space.select", { id: space.id });
+      run("tab.select", { id: tab.id });
+      run("pane.focus", { pane: pane.pane });
+    };
+    return h_flex().id(`ses-${pane.pane}`).h(u(18)).items_center()
+      .tooltip(`${name} - ${STATE[state][0]} - ${space.name} \\ ${tab.name}${pane.cwd ? ` (${pane.cwd})` : ""}`)
+      .on_click(go)
+      .child(this.treeLines(u, last))
+      .child(h_flex().flex_1().min_w(0).h(u(16)).gap(u(3)).items_center()
+        .child(programIcon(u, pane.program))
+        .child(div().flex_none().max_w_full().truncate().px(u(2)).bg(selected ? C.navy : "#00000000").text_color(selected ? C.white : C.text).child(name)))
+      .child(this.tag(u, state));
+  }
+
+  // A dotted trunk under the folder icon and a dotted branch to the row; the last row ends the trunk.
+  treeLines(u, last) {
+    const dots = () => div().flex_none().border_color(C.shadow).border_dashed();
+    const trunk = dots().w(0).border_l(u(1)).absolute().left(u(10)).top(0);
+    return div().relative().flex_none().w(u(18)).h_full()
+      .child(last ? trunk.h(u(9)) : trunk.h_full())
+      .child(dots().h(0).border_t(u(1)).absolute().left(u(11)).top(u(9)).w(u(7)));
+  }
+
+  tag(u, state) {
+    const [word, fill, icon] = STATE[state], quiet = !fill;
+    const picture = quiet ? image(`mods/herdr-desk/sessions/icons/${icon}.svg`).flex_none().w(u(16)).h(u(16)) : win98Icon(u, icon, 16);
+    const words = div().flex_1().min_w(0).truncate().text_color(quiet ? C.dim : C.white).when(!quiet, (el) => el.font_weight(700));
+    return div().flex_none().w(u(STATUS_W)).h_full().py(u(1)).pr(u(1))
+      .child(h_flex().size_full().pl(u(1)).gap(u(2)).items_center().when(!quiet, (el) => el.bg(fill))
+        .child(picture)
+        .child(state === "blocked" ? words.frames(...BLINK) : words.child(word)));
   }
 }

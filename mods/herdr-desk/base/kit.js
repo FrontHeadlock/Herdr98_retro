@@ -201,6 +201,9 @@ export function icon(u, name, size = 16) {
   return image(`${ASSETS}/icons/${file}.svg`).flex_none().w(u(size)).h(u(size));
 }
 
+/** The badge on an icon for what its agent does. The other states have none. */
+export const BADGE = { working: "hourglass", blocked: "warn-badge", done: "check-badge" };
+
 /** A program's icon (the app's table), small: shells are MS-DOS. */
 export function programIcon(u, program, size = 16) {
   if (!program || program.shell || program.key === "shell" || !program.icon) return icon(u, "dos", size);

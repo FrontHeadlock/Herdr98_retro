@@ -1,0 +1,37 @@
+// The Git tab's History: what a click on a commit's file opens. Loads the real mod on the test host.
+// tools/test.sh mods/herdr-tools/git/panel.test.js
+import { test, before, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { Host, loadDefault, flush, node } from "../../../tools/test-support/host-harness.js";
+import { deskLayout } from "../../../tools/test-support/render-all.js";
+
+const host = new Host();
+const ROOT = "/home/user-1/repo", SHA = "a".repeat(40), PARENT = "b".repeat(40);
+const ANSWERS = [
+  ["--show-toplevel", `${ROOT}\n`], [" status ", "## main\0"], ["--verify", `${SHA}\n`], ["--name-status", "M\0src/a.js\0"], ["--numstat", "3\t1\tsrc/a.js\0"],
+  [" log ", [SHA, PARENT, "Kim", "1700000000", "", "Fix it"].join("\x1f") + "\x1e\n"],
+];
+const answer = async () => {
+  for (const c of host.calls.filter((x) => !x.settled)) c.settle({ code: 0, stdout: ANSWERS.find(([part]) => ` ${c.raw.args.join(" ")} `.includes(part))?.[1] ?? "", stderr: "" });
+  await flush();
+};
+let Tools;
+
+before(async () => { host.installGlobals(); Tools = await loadDefault(fileURLToPath(new URL("../main.js", import.meta.url)), host); });
+beforeEach(() => { host.reset(); host.installGlobals(); });
+afterEach(() => host.restoreGlobals());
+
+test("a file of a commit opens as what that commit changed in it", async () => {
+  Object.assign(host, { layout: deskLayout("git"), props: { part: "git" }, focused: { pane: "p1", cwd: ROOT }, panes: () => [{ pane: "p1", cwd: ROOT }] });
+  host.shared.set("desk-git.view", "history");
+  const view = new Tools();
+  view.init(host.props, host.cx);
+  for (let i = 0; i < 4; i++) { await host.advance(500); await answer(); await answer(); }
+  const click = async (id) => { node(view.render(host.cx), id).attrs.on_click({}, host.cx); await flush(); await answer(); await answer(); };
+  await click("git-c-0");
+  await click("git-cf-0");
+  const { n: _when, ...opened } = host.shared.get("desk-git.open");
+  assert.deepEqual(opened, { root: ROOT, on: null, path: "src/a.js", commit: { sha: SHA, parent: PARENT, subject: "Fix it" } });
+  assert.deepEqual(host.runs.at(-1), { name: "layout.show", args: { id: "git-diff" } });
+});

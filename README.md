@@ -277,7 +277,7 @@ They load the real mods on a stand-in for Herdr (`tools/test-support/host-harnes
 
 This repository's own code is under the [MIT License](LICENSE). Parts of it come from others and keep their licenses:
 
-- `mods/herdr-desk/base`, and `taskbar.js` and `desktop.js` in `desk98`: the `win98` mod of [Herdr Desktop](https://github.com/herdrdev/herdr-app), Apache-2.0 (`licenses/herdr-app-Apache-2.0.txt`)
+- `mods/herdr-desk/base`, and `taskbar.js`, `desktop.js`, `startmenu.js`, `dialogs.js` and `prefix.js` in `desk98`: the `win98` mod of [Herdr Desktop](https://github.com/herdrdev/herdr-app), Apache-2.0 (`licenses/herdr-app-Apache-2.0.txt`)
 - `mods/herdr-tools/skills`: the Herdr panel of [skillshare](https://github.com/runkids/skillshare) v0.38.7, changed, MIT (`licenses/skillshare-MIT.txt`)
 - `mods/herdr-tools/usage`, `mods/herdr-desk/nav/usagebar.js` and `tools/test-support/host-harness.js`: [herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage), changed, MIT (`licenses/herdr-agent-usage-MIT.txt`)
 - `mods/herdr-tools/git`: see its `NOTICE` and `LICENSE-Apache-2.0.txt`

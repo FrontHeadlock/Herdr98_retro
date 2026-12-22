@@ -214,9 +214,6 @@ export function metaText(p, now, homeDir) {
   return parts.join(" · ");
 }
 
-// A note split into text and `code` parts: odd entries are code.
-export const calloutParts = (note) => note.split("`");
-
 // The one-line account name in the compact view.
 export function compactName(p, g) {
   const family = g.label || p.groupLabel || g.members[0]?.label || p.label;

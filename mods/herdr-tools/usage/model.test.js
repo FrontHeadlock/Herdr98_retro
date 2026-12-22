@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   HOST_ICON_OVERRIDES, quotaWindowRows, emptyTitle, clock, tilde, sourceText, ago,
   groupAccounts, groupName, accountTitle, hint, percentWord, shareLine, accountShareLines, apiWindowParts, apiModelsText,
-  noDataText, metaText, calloutParts, compactName, compactPlaceholder, lowCacheText, emptyStateTitle, quotaPolicyTitle,
+  noDataText, metaText, compactName, compactPlaceholder, lowCacheText, emptyStateTitle, quotaPolicyTitle,
   footerText, missingUsagebar, hostIconSpec, GENERIC_USAGE_ICON, refusedText,
 } from "./model.js";
 
@@ -222,10 +222,6 @@ test("metaText covers stale, fresh and window-less entries", () => {
   assert.equal(stale(undefined), "stale");
   assert.equal(metaText(row({ windows: [{}], fetchedAtMs: now - 120_000 }), now, HOME), "claude statusLine cache · updated 2m ago");
   assert.equal(metaText(row({ source: "none" }), now, HOME), "no source");
-});
-
-test("calloutParts alternates text and code", () => {
-  assert.deepEqual(calloutParts("token expired, run `grok login` now"), ["token expired, run ", "grok login", " now"]);
 });
 
 test("compactName and compactPlaceholder", () => {

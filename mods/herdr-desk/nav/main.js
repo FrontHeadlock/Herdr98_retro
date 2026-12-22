@@ -19,10 +19,8 @@ const ALL = [
   ["Usage", "usage", "taskman"],
   ["Git", "git", "documents"],
 ];
-const STACK = "panel-body",
-  PANEL = "space-tools",
-  TOAST_MS = 15000,
-  AWAY_EVERY = 4; // ticks: 60 s while the window is out of sight
+const STACK = "panel-body", PANEL = "space-tools";
+const TOAST_MS = 15000, AWAY_EVERY = 4; // ticks: 60 s while the window is out of sight
 const show = (child) => {
   run("layout.select", { stack: STACK, child });
   run("layout.show", { id: PANEL });
@@ -78,83 +76,34 @@ export default class DeskNav extends View {
     });
   }
   // The top of the panel's window: title bar (the shown tab's name, × hides the panel), then a Win98 tab strip.
-  // The shown tab stands 2 px taller and covers the page's top edge, so it reads as one piece with the page
-  // that the panel mods draw below (w98.js page()).
   render() {
-    const stack = findBlock(STACK),
-      have = new Set((stack?.children ?? []).map((c) => c.id));
-    const TABS = have.size ? ALL.filter((t) => have.has(t[1])) : ALL.slice(0, 4);
-    const u = unit(),
-      active = stack?.active ?? "explorer";
-    const tab = (name, id) => {
-      const on = active === id,
-        gap = (n) => div().flex_none().h(u(n));
-      return own(
-        h_flex()
-          .id(`nav-${id}`)
-          .flex_none()
-          .h(u(on ? 21 : 18))
-          .when(!on, (el) => el.mb(u(1)))
-          .child(v_flex().h_full().flex_none().w(u(1)).child(gap(2)).child(div().flex_1().bg(C.hi)))
-          .child(
-            v_flex()
-              .h_full()
-              .flex_none()
-              .w(u(1))
-              .child(gap(1))
-              .child(div().flex_none().h(u(1)).bg(C.hi))
-              .child(div().flex_1().bg(C.face)),
-          )
-          .child(
-            v_flex()
-              .h_full()
-              .child(div().flex_none().h(u(1)).bg(C.hi))
-              .child(
-                div()
-                  .flex_1()
-                  .bg(C.face)
-                  .px(u(5))
-                  .flex()
-                  .items_center()
-                  .pb(u(on ? 2 : 0))
-                  .child(name),
-              ),
-          )
-          .child(v_flex().h_full().flex_none().w(u(1)).child(gap(1)).child(div().flex_1().bg(C.shadow)))
-          .child(v_flex().h_full().flex_none().w(u(1)).child(gap(2)).child(div().flex_1().bg(C.dark)))
-          .on_click(() => show(id)),
-      );
-    };
-    const strip = div()
-      .relative()
-      .flex_none()
-      .w_full()
-      .h(u(21))
+    const u = unit(), stack = findBlock(STACK), active = stack?.active ?? "explorer";
+    const blocks = stack?.children?.map((c) => c.id);
+    const tabs = blocks?.length ? ALL.filter(([, id]) => blocks.includes(id)) : ALL.slice(0, 4);
+    const [name, , picture] = tabs.find(([, id]) => id === active) ?? tabs[0];
+    const strip = div().relative().flex_none().w_full().h(u(21))
       .child(div().absolute().bottom(0).left(u(3)).right(u(3)).h(u(1)).bg(C.hi))
-      .child(
-        h_flex()
-          .relative()
-          .size_full()
-          .items_end()
-          .pl(u(5))
-          .children(TABS.map(([name, id]) => tab(name, id))),
-      );
-    const [name, , ico] = TABS.find((t) => t[1] === active) ?? TABS[0];
-    const body = v_flex()
-      .flex_1()
-      .min_h(0)
-      .pt(u(1))
-      .px(u(1))
-      .child(
-        titleBar(u, {
-          id: "tools-title",
-          title: name,
-          icon: win98Icon(u, ico, 16),
-          right: own(div().child(control(u, "nav-close", "close", () => run("layout.hide", { id: PANEL }), "Close panel"))),
-        }),
-      )
+      .child(h_flex().relative().size_full().items_end().pl(u(5)).children(tabs.map(([label, id]) => this.tab(u, label, id, id === active))));
+    const close = control(u, "nav-close", "close", () => run("layout.hide", { id: PANEL }), "Close panel");
+    return root(u, windowTop(u, v_flex().flex_1().min_h(0).pt(u(1)).px(u(1))
+      .child(titleBar(u, { id: "tools-title", title: name, icon: win98Icon(u, picture, 16), right: own(div().child(close)) }))
       .child(div().flex_1())
-      .child(div().mx(u(-1)).child(strip));
-    return root(u, windowTop(u, body));
+      .child(div().mx(u(-1)).child(strip))));
+  }
+
+  // One tab with its cut corners, as columns 1 px wide. The shown one stands 2 px taller and covers the page's top
+  // edge, so it reads as one piece with the page the panels draw below (w98.js, page()).
+  tab(u, label, id, active) {
+    const edge = (skip, ...parts) => v_flex().h_full().flex_none().w(u(1)).child(div().flex_none().h(u(skip))).children(parts);
+    const line = () => div().flex_none().h(u(1)).bg(C.hi), rest = (color) => div().flex_1().bg(color);
+    const face = div().flex_1().bg(C.face).px(u(5)).flex().items_center().pb(u(active ? 2 : 0)).child(label);
+    return own(h_flex().id(`nav-${id}`).flex_none().h(u(active ? 21 : 18))
+      .when(!active, (el) => el.mb(u(1)))
+      .child(edge(2, rest(C.hi)))
+      .child(edge(1, line(), rest(C.face)))
+      .child(v_flex().h_full().child(line()).child(face))
+      .child(edge(1, rest(C.shadow)))
+      .child(edge(2, rest(C.dark)))
+      .on_click(() => show(id)));
   }
 }

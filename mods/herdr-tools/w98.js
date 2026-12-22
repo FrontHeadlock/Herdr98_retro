@@ -147,10 +147,9 @@ export function missing(u, o) {
 
 // ---- title bar
 
-const RECT = () => PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
-export function gradient(from, to, angle = 90) {
-  return window.paint_path(RECT(), Background.linear_gradient(angle, from, to)).absolute().top(0).left(0).size_full();
-}
+const RECT = () => PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close();
+/** A left-to-right gradient that fills its parent (relative). */
+export const gradient = (from, to) => layer(RECT(), Background.linear_gradient(90, from, to));
 
 /**
  * A layer that fills its parent (relative) with diagonal lines of `color`: a bar or a legend mark that is told
@@ -158,7 +157,7 @@ export function gradient(from, to, angle = 90) {
  */
 export function hatch(u, color) {
   const px = Math.max(1, u(1) * zoom());
-  return window.paint_path(RECT(), Background.pattern_slash(color, px, px * 4)).absolute().top(0).left(0).size_full();
+  return layer(RECT(), Background.pattern_slash(color, px, px * 4));
 }
 
 /** The active title bar: navy-to-blue, bold white title, optional icon and right-side controls. */
@@ -176,18 +175,21 @@ export function control(u, id, kind, onClick, tooltip) {
   return button(u, id, svg(`${ICONS}/${glyph}.svg`).w(u(8)).h(u(7)).text_color(C.text), onClick, { w: 16, h: 14, pad: [0, 0], tooltip }).flex_none();
 }
 
-// ---- progress bar
+// ---- bars and charts
 
-/** Win98 segmented progress bar: 24 blocks, `pct` percent filled, in a sunken field. o: { color, h }. */
-export function progress(u, pct, o = {}) {
-  const p = Math.max(0, Math.min(100, pct));
-  const n = 24;
-  const on = Math.round((p / 100) * n);
-  const color = o.color ?? C.navy;
+/** A Win98 segmented bar: 24 blocks in a sunken field, filled from the left. parts: [[percent, color]]. */
+export function blockBar(u, parts) {
+  const filled = parts.flatMap(([percent, color]) => Array(Math.round((Math.max(0, Math.min(100, percent)) / 100) * 24)).fill(color));
   const row = h_flex().size_full().gap(u(2)).items_center();
-  for (let i = 0; i < n; i++) row.child(div().flex_1().h_full().bg(i < on ? color : C.white));
-  return bevel(u, "field", row, { pad: [2, 2], bg: C.white }).h(u(o.h ?? 16)).flex_1().min_w(0);
+  for (let i = 0; i < 24; i++) row.child(div().flex_1().h_full().bg(filled[i] ?? C.white));
+  return bevel(u, "field", row, { pad: [2, 2], bg: C.white }).h(u(16)).flex_1().min_w(0);
 }
+
+/** A path (its builder), painted, as a layer over its whole parent, which is relative. */
+export const layer = (path, color) => window.paint_path(path.build(), color).absolute().top(0).left(0).size_full();
+/** A place in a chart as the path wants it: x from 0 (left) to 1, y from 0 (near the bottom) to 1 (near the top). */
+export const chartX = (x) => `${(Math.max(0, Math.min(1, x)) * 100).toFixed(2)}%`;
+export const chartY = (y) => `${(96 - Math.max(0, Math.min(1, y)) * 92).toFixed(2)}%`;
 
 /** A brand icon from the host (claude, codex, ...). */
 export function brand(file, size = 16) {

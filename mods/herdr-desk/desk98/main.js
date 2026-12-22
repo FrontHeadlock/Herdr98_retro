@@ -1,14 +1,15 @@
 // desk98: the Herdr98_retro roles, given by props { role }:
-//   taskbar  win98's taskbar plus Notepad and the Markdown Viewer sync (syncDocument)
+//   taskbar  the taskbar, which also runs the layout's commands (taskbar.js)
 //   viewer   the Markdown Viewer (the layout's markdown-viewer block)
 //   notepad  the global Notepad window the taskbar opens (key desk98-notepad)
-//   prefix   the cmd-b prefix popup the taskbar opens (taskbar.js, showPrefix)
+//   prefix   the cmd-b prefix popup the taskbar opens (prefix.js)
 //   desktop  win98's desktop icons, in a grid
 //   window   a pane's title bar, win98's as it is (../base/window.js)
 
 import { View, div } from "gpui-kit";
 import { props } from "herdr";
-import Taskbar, { Prefix } from "./taskbar.js";
+import Taskbar from "./taskbar.js";
+import Prefix from "./prefix.js";
 import Viewer from "./document.js";
 import Notepad from "./notepad.js";
 import Desktop from "./desktop.js";

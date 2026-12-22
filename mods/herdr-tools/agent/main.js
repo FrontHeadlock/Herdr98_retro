@@ -28,8 +28,8 @@ export default class NewAgent extends View {
     this.space = s && (s.machine ?? null) === this.on ? s : null;
     // The focused terminal belongs to the shown space: its folder is not offered for another one, or another machine.
     const here = (!this.p.space || Boolean(s?.active)) && !this.on;
-    this.list = folders({ asked: this.p.folder, focused: here ? this.p.cwd ?? focused()?.cwd : null, spaces: all, on: this.on, home: this.on ? "" : home() });
-    this.folder = InputState.new({ value: tilde(this.list[0]?.path ?? "", this.on ? "" : home()), placeholder: "/path/to/folder" });
+    this.list = folders({ asked: this.p.folder, focused: here ? this.p.cwd ?? focused()?.cwd : null, spaces: all, on: this.on, home: this.homeHere() });
+    this.folder = InputState.new({ value: tilde(this.list[0]?.path ?? "", this.homeHere()), placeholder: "/path/to/folder" });
     this.name = InputState.new({ value: "", placeholder: "its name (optional)" });
     this.branch = InputState.new({ value: "", placeholder: "branch name, e.g. fix-login" });
     this.task = TextareaState.new({ value: "", rows: 5, placeholder: "What should it do? (optional: without a message it just starts)" });
@@ -62,7 +62,7 @@ export default class NewAgent extends View {
 
   close() { closeOverlay(props()?.overlay ?? this.p.overlay); }
 
-  typed() { return expand(this.folder.value(), this.on ? "" : home()); }
+  typed() { return expand(this.folder.value(), this.homeHere()); }
 
   // Looks up the repository of the folder in the box, a moment after it stopped changing.
   probe(cx) {
@@ -82,8 +82,9 @@ export default class NewAgent extends View {
 
   agents() { return (this.kinds ?? []).filter((a) => this.picked.has(a.key)); }
 
-  // The worktree box counts where it can be used: ticked, and the folder in the box is known to be a repository here.
-  wantTree() { return this.tree && Boolean(this.repo) && !this.on && Boolean(this.treesRoot); }
+  // A worktree can be made of the folder in the box: it is known to be a repository, on this computer.
+  canTree() { return Boolean(this.repo) && !this.on && Boolean(this.treesRoot); }
+  wantTree() { return this.tree && this.canTree(); }
 
   // The worktree of each picked agent, as planned from what is typed: { key: { branch, path } }; null without the box.
   trees(repo = this.repo) {
@@ -173,96 +174,143 @@ export default class NewAgent extends View {
     cx.notify();
   }
 
+  // ---- drawing
+
   render() {
-    const u = unit(), h = this.on ? "" : home();
+    const u = unit();
     if (checking()) return root(u, div().size_full());
-    const label = (text) => div().flex_none().w(u(52)).pt(u(2)).child(text);
-    const row = (text, el) => h_flex().flex_none().gap(u(6)).items_start().child(label(text)).child(el);
-    const input = (state, grow = true) => {
-      const f = field(u, Input.new(state).w_full().h(u(17)).px(u(2)).bg(C.white).text_color(C.text), { pad: [1, 1] }).h(u(23));
-      return grow ? f.flex_1().min_w(0) : f;
-    };
-    const box = (on, off) => bevel(u, "field", div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(Boolean(on), (e) => e.child(checkMark(u))), { pad: [1, 1], bg: off ? C.face : C.white }).flex_none();
-    const check = (id, on, text, onClick, off = false) => {
-      let c = own(h_flex().id(id).flex_none().h(u(17)).gap(u(5)).items_center().child(box(on, off)).child(div().when(off, (e) => e.text_color(C.disabled)).child(text)));
-      if (!off) c = c.on_click((_e, cx) => { onClick(); this.error = ""; cx.notify(); });
-      return c;
-    };
-
-    // Agents: the installed ones, most picked first; any number of them.
-    const picked = this.agents();
-    const agents = h_flex().flex_1().min_w(0).flex_wrap().gap_x(u(12)).gap_y(u(1));
-    if (this.kinds === null) agents.child(div().pt(u(2)).text_color(C.dim).child("Looking for installed agents..."));
-    else if (!this.kinds.length) agents.child(div().pt(u(2)).text_color(C.warnText).child(`No agent is installed${this.on ? ` on ${this.on}` : ""}.`));
-    else this.kinds.forEach((a) => agents.child(check(`na-kind-${a.key}`, this.picked.has(a.key), a.name, () => { if (this.picked.has(a.key)) this.picked.delete(a.key); else this.picked.add(a.key); })));
-    const limits = usageLines(this.report, picked);
-
-    // Folders at hand: a click puts one into the box above.
-    const typed = this.typed();
-    const picks = v_flex().id("na-folders").size_full().overflow_y_scrollbar();
-    this.list.forEach((f, i) => {
-      const sel = f.path === typed;
-      picks.child(h_flex().id(`na-folder-${i}`).flex_none().h(u(16)).px(u(3)).gap(u(5)).items_center()
-        .when(sel, (e) => e.bg(C.navy).text_color(C.white))
-        .child(win98Icon(u, "folder", 16).flex_none())
-        .child(div().flex_none().child(f.label))
-        .child(div().flex_1().min_w(0).truncate().text_color(sel ? C.white : C.dim).child(tilde(f.path, h)))
-        .on_mouse_down("left", (_e, c) => c.stop_propagation())
-        .on_click((_e, c) => { this.folder.set_value(tilde(f.path, h)); this.error = ""; c.notify(); }));
-    });
-
-    // Worktree: only for a folder in a repository on this computer.
-    const canTree = Boolean(this.repo) && !this.on && Boolean(this.treesRoot);
-    const several = picked.length > 1;
-    const trees = this.trees();
-    const why = this.on ? "Worktrees are made on this computer only." : this.treesError ? this.treesError : this.repo === undefined || this.probing ? "Looking at the folder..." : !this.repo ? "This folder is not in a Git repository." : "";
-    const treeBox = v_flex().flex_1().min_w(0).gap(u(3))
-      .child(h_flex().gap(u(8)).items_center()
-        .child(check("na-tree", this.tree && canTree, canTree ? `${several ? "A new worktree for each" : "In a new worktree"} of ${this.repo.name}` : "In a new worktree", () => { this.tree = !this.tree; if (this.tree && this.place === "tab") this.place = "space"; }, !canTree))
-        .when(this.tree && canTree, (e) => e.child(input(this.branch))))
-      .when(!canTree && Boolean(why), (e) => e.child(div().text_color(C.dim).child(why)))
-      // One line for each worktree: its branch and where its folder will be.
-      .when(Boolean(trees), (e) => {
-        const made = picked.map((a) => trees[a.key]).filter((t) => t?.path);
-        if (!made.length) return e.child(div().text_color(C.dim).child(`A new branch from this folder's HEAD${several ? ", one for each agent: the agent's name is added to it" : ""}. A branch that exists is checked out as it is.`));
-        return e.children(made.map((t, i) => h_flex().id(`na-tree-${i}`).gap(u(5)).tooltip(t.path)
-          .child(div().flex_none().child(t.branch))
-          .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(`in ${tilde(t.path, h)}`))));
-      })
-      .when(several && !(this.tree && canTree) && Boolean(this.repo), (e) => e.child(div().text_color(C.warnText).child("They will change the same files in one folder. Give each a worktree to keep their work apart.")));
-
-    const place = v_flex().flex_1().min_w(0).gap(u(2));
-    const spaceName = this.space ? (this.space.name === "~" ? "Home" : this.space.name || "this space") : "";
-    if (this.space) place.child(radio(u, "na-place-tab", `${several ? "A new tab each" : "A new tab"} in ${spaceName}`, this.place === "tab", (_e, c) => { this.place = "tab"; c.notify(); }));
-    const asSpace = this.place === "space" || !this.space;
-    place.child(h_flex().gap(u(6)).items_center()
-      .child(radio(u, "na-place-space", several ? (this.tree && canTree ? "A new space each" : "Together in a new space") : "A new space", asSpace, (_e, c) => { this.place = "space"; c.notify(); }))
-      .when(asSpace, (e) => e.child(input(this.name))));
-
-    const form = this.form();
-    const ready = picked.length > 0 && Boolean(typed) && !(this.tree && canTree && !this.branch.value().trim());
-    const foot = this.busy ? this.doing || "Starting..." : ready ? `${summaryAll(form, spaceName, h)}.` : !picked.length ? "Choose an agent." : this.tree && canTree ? "Type a branch name for the worktree." : "Choose a folder.";
+    const row = (label, el) => h_flex().flex_none().gap(u(6)).items_start().child(div().flex_none().w(u(52)).pt(u(2)).child(label)).child(el);
+    const picked = this.agents(), many = picked.length > 1, missing = this.lacks(picked);
+    const task = Textarea.new(this.task).size_full().font_family(font()).text_size(u(11)).line_height(`${u(14)}px`).text_color(C.text).bg(C.white);
+    const close = () => { if (!this.busy) this.close(); };
     const body = v_flex().p(u(10)).gap(u(8))
       .child(h_flex().flex_none().gap(u(10)).items_center()
         .child(win98Icon(u, "dos", 32))
-        .child(v_flex().flex_1().min_w(0).gap(u(2)).child(div().font_weight(700).child(several ? `Start ${picked.length} new agents` : "Start a new agent"))
-          .child(div().text_color(C.dim).child(`${several ? "Each runs" : "It runs"} in a terminal of its own${this.on ? ` on ${this.on}` : ""}; the message is the first thing ${several ? "each" : "it"} is told.`))))
-      .child(row("Agent", v_flex().flex_1().min_w(0).gap(u(2)).child(agents)
-        .children(limits.map((l) => div().flex_none().text_color(l.warn ? C.warnText : C.dim).child(l.text)))))
-      .child(row("Folder", v_flex().flex_1().min_w(0).gap(u(3))
-        .child(input(this.folder))
-        .when(this.list.length > 0, (e) => e.child(field(u, picks, { pad: [1, 1] }).flex_none().h(u(Math.min(4, this.list.length) * 16 + 4))))))
-      .child(row("Worktree", treeBox))
-      .child(row("Message", field(u, Textarea.new(this.task).size_full().font_family(font()).text_size(u(11)).line_height(`${u(14)}px`).text_color(C.text).bg(C.white), { pad: 3 }).flex_1().min_w(0).h(u(84))))
-      .child(row("Open as", place))
-      .child(row("", check("na-bg", this.background, `Start in the background: stay on the tab I am looking at`, () => { this.background = !this.background; })))
+        .child(v_flex().flex_1().min_w(0).gap(u(2))
+          .child(div().font_weight(700).child(many ? `Start ${picked.length} new agents` : "Start a new agent"))
+          .child(div().text_color(C.dim).child(`${many ? "Each runs" : "It runs"} in a terminal of its own${this.on ? ` on ${this.on}` : ""}; the message is the first thing ${many ? "each" : "it"} is told.`))))
+      .child(row("Agent", this.agentPicks(u, picked)))
+      .child(row("Folder", this.folderPicks(u)))
+      .child(row("Worktree", this.worktreeBox(u, picked)))
+      .child(row("Message", field(u, task, { pad: 3 }).flex_1().min_w(0).h(u(84))))
+      .child(row("Open as", this.placePicks(u, many)))
+      .child(row("", this.check(u, "na-bg", this.background, "Start in the background: stay on the tab I am looking at", () => { this.background = !this.background; })))
       .when(Boolean(this.error), (e) => e.child(div().flex_none().text_color(C.warnText).child(this.error)))
-      .child(div().flex_none().text_color(C.dim).child(foot))
+      .child(div().flex_none().text_color(C.dim).child(this.busy ? this.doing || "Starting..." : missing || `${summaryAll(this.form(), this.spaceName(), this.homeHere())}.`))
       .child(h_flex().flex_none().gap(u(6)).items_center().justify_end()
-        .child(button(u, "na-ok", "Start", (_e, c) => this.start(c), { w: 76, h: 23, bold: true, disabled: !ready || this.busy }).flex_none())
-        .child(button(u, "na-cancel", "Cancel", () => this.close(), { w: 76, h: 23, disabled: this.busy }).flex_none()));
+        .child(button(u, "na-ok", "Start", (_e, c) => this.start(c), { w: 76, h: 23, bold: true, disabled: Boolean(missing) || this.busy }).flex_none())
+        .child(button(u, "na-cancel", "Cancel", close, { w: 76, h: 23, disabled: this.busy }).flex_none()));
+    const title = titleBar(u, { id: "na-title", title: "New Agent", right: control(u, "na-x", "close", close, "Cancel") });
+    return root(u, bevel(u, "window", v_flex().child(title).child(body), { pad: 2, bg: C.face }));
+  }
 
-    return root(u, bevel(u, "window",
-      v_flex().child(titleBar(u, { id: "na-title", title: "New Agent", right: control(u, "na-x", "close", () => { if (!this.busy) this.close(); }, "Cancel") })).child(body), { pad: 2, bg: C.face }));
+  /** What has to be filled in before Start, or "". */
+  lacks(picked) {
+    if (!picked.length) return "Choose an agent.";
+    if (this.wantTree() && !this.branch.value().trim()) return "Type a branch name for the worktree.";
+    return this.typed() ? "" : "Choose a folder.";
+  }
+
+  // "" on another machine: its home folder is not known here.
+  homeHere() { return this.on ? "" : home(); }
+
+  spaceName() {
+    if (!this.space) return "";
+    return this.space.name === "~" ? "Home" : this.space.name || "this space";
+  }
+
+  input(u, state) {
+    return field(u, Input.new(state).w_full().h(u(17)).px(u(2)).bg(C.white).text_color(C.text), { pad: [1, 1] }).h(u(23)).flex_1().min_w(0);
+  }
+
+  // A check box with its label; off: it cannot be ticked now.
+  check(u, id, on, label, onClick, off = false) {
+    const mark = div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(Boolean(on), (e) => e.child(checkMark(u)));
+    const box = own(h_flex().id(id).flex_none().h(u(17)).gap(u(5)).items_center()
+      .child(bevel(u, "field", mark, { pad: [1, 1], bg: off ? C.face : C.white }).flex_none())
+      .child(div().when(off, (e) => e.text_color(C.disabled)).child(label)));
+    if (off) return box;
+    return box.on_click((_e, cx) => {
+      onClick();
+      this.error = "";
+      cx.notify();
+    });
+  }
+
+  // The installed agents, any number of them, and how much of its limit each picked one has used.
+  agentPicks(u, picked) {
+    const list = h_flex().flex_1().min_w(0).flex_wrap().gap_x(u(12)).gap_y(u(1));
+    const toggle = (key) => { if (!this.picked.delete(key)) this.picked.add(key); };
+    if (this.kinds === null) list.child(div().pt(u(2)).text_color(C.dim).child("Looking for installed agents..."));
+    else if (!this.kinds.length) list.child(div().pt(u(2)).text_color(C.warnText).child(`No agent is installed${this.on ? ` on ${this.on}` : ""}.`));
+    else list.children(this.kinds.map((a) => this.check(u, `na-kind-${a.key}`, this.picked.has(a.key), a.name, () => toggle(a.key))));
+    return v_flex().flex_1().min_w(0).gap(u(2)).child(list)
+      .children(usageLines(this.report, picked).map((l) => div().flex_none().text_color(l.warn ? C.warnText : C.dim).child(l.text)));
+  }
+
+  // The folder's box, and under it the folders at hand: a click puts one into the box.
+  folderPicks(u) {
+    const typed = this.typed(), rows = this.list.map((f, i) => {
+      const selected = f.path === typed, shown = tilde(f.path, this.homeHere());
+      return own(h_flex().id(`na-folder-${i}`).flex_none().h(u(16)).px(u(3)).gap(u(5)).items_center()
+        .when(selected, (e) => e.bg(C.navy).text_color(C.white))
+        .child(win98Icon(u, "folder", 16).flex_none())
+        .child(div().flex_none().child(f.label))
+        .child(div().flex_1().min_w(0).truncate().text_color(selected ? C.white : C.dim).child(shown)))
+        .on_click((_e, c) => {
+          this.folder.set_value(shown);
+          this.error = "";
+          c.notify();
+        });
+    });
+    const picks = v_flex().id("na-folders").size_full().overflow_y_scrollbar().children(rows);
+    return v_flex().flex_1().min_w(0).gap(u(3)).child(this.input(u, this.folder))
+      .when(rows.length > 0, (e) => e.child(field(u, picks, { pad: [1, 1] }).flex_none().h(u(Math.min(4, rows.length) * 16 + 4))));
+  }
+
+  /** Why no worktree can be made of the typed folder, or "". */
+  noTree() {
+    if (this.on) return "Worktrees are made on this computer only.";
+    if (this.treesError) return this.treesError;
+    if (this.repo === undefined || this.probing) return "Looking at the folder...";
+    return this.repo ? "" : "This folder is not in a Git repository.";
+  }
+
+  worktreeBox(u, picked) {
+    const possible = this.canTree(), ticked = this.tree && possible, many = picked.length > 1, trees = this.trees();
+    const label = possible ? `${many ? "A new worktree for each" : "In a new worktree"} of ${this.repo.name}` : "In a new worktree";
+    const toggle = () => {
+      this.tree = !this.tree;
+      if (this.tree && this.place === "tab") this.place = "space";
+    };
+    const gray = (text) => div().text_color(C.dim).child(text);
+    const box = v_flex().flex_1().min_w(0).gap(u(3)).child(h_flex().gap(u(8)).items_center()
+      .child(this.check(u, "na-tree", ticked, label, toggle, !possible))
+      .when(ticked, (e) => e.child(this.input(u, this.branch))));
+    if (!possible && this.noTree()) box.child(gray(this.noTree()));
+    if (trees) {
+      // One line for each worktree: its branch and where its folder will be.
+      const planned = picked.map((a) => trees[a.key]).filter((t) => t?.path);
+      if (!planned.length) box.child(gray(`A new branch from this folder's HEAD${many ? ", one for each agent: the agent's name is added to it" : ""}. A branch that exists is checked out as it is.`));
+      box.children(planned.map((t, i) => h_flex().id(`na-tree-${i}`).gap(u(5)).tooltip(t.path)
+        .child(div().flex_none().child(t.branch))
+        .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(`in ${tilde(t.path, this.homeHere())}`))));
+    }
+    if (many && !ticked && this.repo) box.child(div().text_color(C.warnText).child("They will change the same files in one folder. Give each a worktree to keep their work apart."));
+    return box;
+  }
+
+  placePicks(u, many) {
+    const pick = (place) => (_e, c) => {
+      this.place = place;
+      c.notify();
+    };
+    const asSpace = this.place === "space" || !this.space;
+    const newSpace = !many ? "A new space" : this.wantTree() ? "A new space each" : "Together in a new space";
+    const box = v_flex().flex_1().min_w(0).gap(u(2));
+    if (this.space) box.child(radio(u, "na-place-tab", `${many ? "A new tab each" : "A new tab"} in ${this.spaceName()}`, this.place === "tab", pick("tab")));
+    return box.child(h_flex().gap(u(6)).items_center()
+      .child(radio(u, "na-place-space", newSpace, asSpace, pick("space")))
+      .when(asSpace, (e) => e.child(this.input(u, this.name))));
   }
 }
