@@ -222,6 +222,7 @@ test("metaText covers stale, fresh and window-less entries", () => {
   assert.equal(stale(undefined), "stale");
   assert.equal(metaText(row({ windows: [{}], fetchedAtMs: now - 120_000 }), now, HOME), "claude statusLine cache · updated 2m ago");
   assert.equal(metaText(row({ source: "none" }), now, HOME), "no source");
+  assert.equal(metaText(row({ source: "none", windows: undefined }), now, HOME), "no source");
 });
 
 test("compactName and compactPlaceholder", () => {

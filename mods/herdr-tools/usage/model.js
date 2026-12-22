@@ -122,6 +122,12 @@ export function groupName(g) {
 
 export const accountTitle = (p) => p.profileLabel || p.accountLabel || p.label;
 
+/** What an account is called in the history and its graph: "codex|work", and "codex|work (2)" for the second of that name. */
+export function accountKey(g, p) {
+  const nth = g.members.filter((m) => accountTitle(m) === accountTitle(p)).indexOf(p);
+  return `${g.family}|${accountTitle(p)}${nth > 0 ? ` (${nth + 1})` : ""}`;
+}
+
 // Labels of folded profiles. Indices address report.providers and win when
 // nonempty; each label is the profile, account, or provider name. A missing
 // row or a row with no name contributes nothing. Otherwise the legacy alsoIn
@@ -210,7 +216,7 @@ export function metaText(p, now, homeDir) {
   const stale = p.status === "stale";
   const parts = stale
     ? [staleText(p.staleMinutes), sourceText(p.source, homeDir)]
-    : p.windows.length ? [sourceText(p.source, homeDir), `updated ${ago(p.fetchedAtMs, now)}`] : [sourceText(p.source, homeDir)];
+    : p.windows?.length ? [sourceText(p.source, homeDir), `updated ${ago(p.fetchedAtMs, now)}`] : [sourceText(p.source, homeDir)];
   return parts.join(" · ");
 }
 

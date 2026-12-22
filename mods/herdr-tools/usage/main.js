@@ -24,10 +24,10 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, shared, setShared } from "herdr";
+import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, shared, setShared, window as appWindow } from "herdr";
 import { C, unit, bevel, button, radio, statusBar, page, win98Icon, missing, findBlock } from "../w98.js";
 import {
-  hostIconSpec, quotaWindowRows, groupAccounts, groupName, accountTitle, hint, percentWord,
+  hostIconSpec, quotaWindowRows, groupAccounts, groupName, accountKey, accountTitle, hint, percentWord,
   shareLine, accountShareLines, apiWindowParts, apiModelsText, noDataText, metaText, compactName, compactPlaceholder,
   lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, missingUsagebar, refusedText,
 } from "./model.js";
@@ -42,7 +42,7 @@ const WATCH_DEBOUNCE_MS = 3000;
 
 function shown() {
   const panel = findBlock("space-tools");
-  return Boolean(panel) && !panel.hidden && findBlock("panel-body")?.active === "usage";
+  return Boolean(panel) && !panel.hidden && findBlock("panel-body")?.active === "usage" && appWindow()?.visible !== false;
 }
 
 function parentDir(file) {
@@ -52,12 +52,12 @@ function parentDir(file) {
 // Every quota bar shows what is USED and its text what is LEFT, whichever way the report counts
 // (report.limitPercent "used" or "left"), so the bars read the same for every provider.
 function quotaUsed(report, w) {
-  const value = Number(w.displayPercent);
+  const value = parseFloat(w.displayPercent); // not Number(): a report without a percent (null, "") has no 0 %
   if (!Number.isFinite(value)) return 0;
   return Math.min(100, Math.max(0, report?.limitPercent === "used" ? value : 100 - value));
 }
 function quotaLeft(report, w) {
-  return Number.isFinite(Number(w.displayPercent)) ? `${(100 - quotaUsed(report, w)).toFixed(1)}% left` : "--";
+  return Number.isFinite(parseFloat(w.displayPercent)) ? `${(100 - quotaUsed(report, w)).toFixed(1)}% left` : "--";
 }
 /** A quota band's color as a fill, and as text: the fills are too pale to read on the face. */
 const FILL = { high: C.navy, mid: C.mid, low: C.warn }, INK = { high: C.navy, mid: C.midText, low: C.warnText };
@@ -273,7 +273,6 @@ export default class AgentUsage extends View {
     this.history = readHistory(this.historyText);
   }
 
-  seriesKey(family, p, tag) { return `${family}|${accountTitle(p)}|${tag}`; }
   // What a quota row is called in the history and on its graph button: the window's whole name ("North 5h").
   // A row under a scope's heading shows only the period ("5h"), which two scopes of one account share.
   seriesTag(row) { return row.window?.tag || row.tag; }
@@ -287,7 +286,7 @@ export default class AgentUsage extends View {
       for (const row of quotaWindowRows(p.windows ?? [])) {
         const w = row.window;
         if (typeof w.displayPercent !== "number") continue;
-        const k = this.seriesKey(g.family, p, this.seriesTag(row));
+        const k = `${accountKey(g, p)}|${this.seriesTag(row)}`;
         (h.series[k] ??= []).push([now, w.displayPercent]);
         added = true;
       }
@@ -491,10 +490,10 @@ export default class AgentUsage extends View {
   }
 
   graph(u, g, p, rows, now) {
-    const id = `${g.family}|${accountTitle(p)}`, tags = rows.map((r) => this.seriesTag(r));
+    const id = accountKey(g, p), tags = rows.map((r) => this.seriesTag(r));
     const index = Math.max(0, tags.indexOf(this.graphTag[id])), tag = tags[index], { resetsAt, windowMinutes } = rows[index].window;
     const began = Number.isFinite(resetsAt) && Number.isFinite(windowMinutes) ? (resetsAt - windowMinutes * 60) * 1000 : Infinity, start = began <= now ? began : null;
-    const samples = this.history?.series?.[this.seriesKey(g.family, p, tag)], used = percentWord(this.report) === "used";
+    const samples = this.history?.series?.[`${id}|${tag}`], used = percentWord(this.report) === "used";
     const range = RANGES.some(([name]) => name === this.range) ? this.range : "24h";
     // Worked out once a minute, or when a sample, the window or the range is another: over a month of samples that takes
     // longer than the drawing, and the panel is drawn twice every 15 s.

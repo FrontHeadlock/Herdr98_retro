@@ -95,6 +95,24 @@ test("two scopes of one account with the same periods get a series each, and a g
   for (const tag of ["North 5h", "North 7d", "South 5h", "South 7d"]) assert.ok(words.includes(tag), `no graph button ${tag}`);
 });
 
+test("two accounts of one name get a series and a graph each, and a window without a number shows none", async () => {
+  const [codex] = REPORT.providers, windows = (displayPercent) => [{ ...codex.windows[0], displayPercent }];
+  host.autoResolve = jsonResult({ ...REPORT, providers: [codex, { ...codex, windows: windows(80) }, { ...codex, profileLabel: "work", windows: windows(null) }] });
+  const view = await start();
+  assert.deepEqual(Object.entries(JSON.parse(saves()[0].text).series).map(([key, [[, value]]]) => [key, value]), [["codex|Codex|5h", 50], ["codex|Codex (2)|5h", 80]]);
+  const words = texts(view.render(host.cx));
+  assert.deepEqual([words.filter((text) => / left$/.test(text)), words.includes("--")], [["50.0% left", "80.0% left"], true]);
+  assert.deepEqual([...view.trends.keys()], ["codex|Codex", "codex|Codex (2)", "codex|work"]);
+});
+
+test("behind another window it collects once a minute, though the Usage tab is the one picked", async () => {
+  await start();
+  host.windowVisible = false;
+  const before = host.count("collect");
+  await run(4 * 60 * 1000);
+  assert.equal(host.count("collect") - before, 4);
+});
+
 test("an account whose windows have no scope keeps the series names it had", async () => {
   await start();
   assert.deepEqual(Object.keys(JSON.parse(saves()[0].text).series), ["codex|Codex|5h"]);
