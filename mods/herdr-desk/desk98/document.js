@@ -51,7 +51,7 @@ function codeBlocks(markdown) {
 
 /** The text as one code block, for the Source view: its fence is longer than any run of backticks in it. */
 function fenced(text) {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const longest = (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
   const fence = "`".repeat(Math.max(3, longest + 1));
   return { markdown: `${fence}\n${text}\n${fence}`, offset: fence.length + 1 };
 }
@@ -68,7 +68,8 @@ export default class Viewer {
     this.findState = InputState.new({ value: "" });
     this.findState.on("change", (_, c) => c.notify());
     this.findState.on("submit", (_, c) => c.notify());
-    // target: the document shown, { key, tab, path, on }; text: what was read of it, null until then.
+    // target: the document shown, { key, tab, path, on }; text: what was read of it, null until then; fenced: that
+    // text for the Source view, kept while it stays, as making it goes through all of it.
     this.target = null;
     this.text = null;
     this.error = "";
@@ -92,7 +93,7 @@ export default class Viewer {
     if (key === (this.target?.key ?? null)) return;
     this.cleanup();
     if (key) this.target = { key, tab, path: doc.path, on: doc.on ?? null };
-    Object.assign(this, { text: null, error: "", notice: "", selection: null, source: false, finding: false, codes: null, last: 0, dirty: true });
+    Object.assign(this, { text: null, fenced: null, error: "", notice: "", selection: null, source: false, finding: false, codes: null, last: 0, dirty: true });
     this.findState.set_value("");
     if (this.target && !this.target.on) this.startWatch(cx, this.target);
   }
@@ -136,7 +137,7 @@ export default class Viewer {
       this.reading = false;
       this.last = Date.now();
       if (this.target !== target || (text === this.text && error === this.error)) return;
-      if (text !== null) this.text = text;
+      if (text !== null) Object.assign(this, { text, fenced: null });
       this.error = error;
       c.notify();
     });
@@ -208,7 +209,7 @@ export default class Viewer {
 
   content(u, hits) {
     if (this.text === null) return this.error ? div().p(u(8)).text_color("#990000").child(this.error) : div().p(u(8)).child("Loading...");
-    const { markdown, offset } = this.source ? fenced(this.text) : { markdown: this.text, offset: 0 };
+    const { markdown, offset } = this.source ? (this.fenced ??= fenced(this.text)) : { markdown: this.text, offset: 0 };
     const [family, size, line] = this.source ? ["Courier New", 13, 16] : ["Times New Roman", 16, 21];
     let view = TextView.markdown(`doc-${this.target.tab}-${hash(this.target.key)}-${this.source ? "src" : "md"}`, markdown)
       .raw_html(false).selectable(true).scrollable(true)
