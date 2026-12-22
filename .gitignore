@@ -4,5 +4,5 @@ jsconfig.json
 node_modules/
 # written on each machine
 mods/herdr-tools/usage/local.json
-# built on each Mac by tools/build-fonts.py
-fonts/
+# built on each Mac by tools/build-fonts.py (the root's fonts/ only: mods/herdr-desk/fonts/ holds originals)
+/fonts/
