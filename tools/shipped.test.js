@@ -46,6 +46,21 @@ test("every key does something: a command of the mods or of Herdr", () => {
   }
 });
 
+test("a key a screen names is one that works", () => {
+  const files = modFiles(), sources = files.map(read);
+  // The layout's keys, Herdr's own on macOS, and those a panel answers itself: its code writes them as keys.json does.
+  const own = sources.flatMap((s) => [...s.matchAll(/"((?:cmd|ctrl|alt|shift)(?:-[a-z0-9]+)+)"/g)].map((m) => m[1]));
+  const works = new Set([...Object.keys(KEYS), ...Object.keys(API.keys), ...own]);
+  // Not the layout's to give: a text box's own keys, and Alt+F4, which the menus show as Windows 98's did.
+  const left = ["cmd-a", "cmd-c", "cmd-v", "alt-f4"];
+  // "Ctrl+Shift+Esc" as keys.json writes it: ctrl-shift-escape.
+  const asKey = (shown) => shown.toLowerCase().replaceAll("+", "-").replace(/-esc$/, "-escape");
+  // A "\n" in a text is two letters in the source: without it a key at a line's start reads as part of a word.
+  const dead = sources.flatMap((s, i) => [...s.replaceAll("\\n", " ").matchAll(/\b(?:Ctrl|Cmd|Alt|Shift)(?:\+(?:Ctrl|Cmd|Alt|Shift|Esc|F\d+|[A-Z0-9]))+\b/g)]
+    .filter(([shown]) => !works.has(asKey(shown)) && !left.includes(asKey(shown))).map(([shown]) => `${files[i]}: ${shown}`));
+  assert.deepEqual(dead, []);
+});
+
 test("the README tells of every key, and the files it names are there", () => {
   const readme = read("README.md").toLowerCase();
   // cmd-alt-1 stands for the four of them.

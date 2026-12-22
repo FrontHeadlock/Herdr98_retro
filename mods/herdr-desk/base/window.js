@@ -29,8 +29,8 @@ export default class PaneWindow {
         { label: "Mi&nimize", act: { run: ["tab.settle", { id: p?.tab }] } },
         { label: "Ma&ximize", act: { run: ["pane.zoom", { pane: id }] }, disabled: zoomed },
         { sep: true },
-        { label: "Split &Right", shortcut: "Ctrl+Shift+O", act: { run: ["pane.split", { direction: "right", pane: id }] } },
-        { label: "Split &Down", shortcut: "Ctrl+Shift+E", act: { run: ["pane.split", { direction: "down", pane: id }] } },
+        { label: "Split &Right", shortcut: "Cmd+D", act: { run: ["pane.split", { direction: "right", pane: id }] } },
+        { label: "Split &Down", shortcut: "Cmd+Shift+D", act: { run: ["pane.split", { direction: "down", pane: id }] } },
         { sep: true },
         { label: "&Close", bold: true, shortcut: "Alt+F4", act: { run: ["pane.close", { pane: id }] } },
       ]);

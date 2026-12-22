@@ -7,6 +7,8 @@
     "cmd-alt-2": "herdr-desk.screen2",
     "cmd-alt-3": "herdr-desk.screen3",
     "cmd-alt-4": "herdr-desk.screen4",
-    "cmd-b": "herdr-desk.prefix"
+    "cmd-b": "herdr-desk.prefix",
+    "ctrl-escape": "herdr-desk.start",
+    "ctrl-shift-escape": "herdr-desk.taskman"
   }
 }

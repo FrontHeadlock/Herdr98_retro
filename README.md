@@ -145,6 +145,8 @@ They work while this layout shows.
 | `cmd-shift-n` | New Agent |
 | `cmd-alt-b` | Show or hide the right panel |
 | `cmd-shift-l` | Herdr's own `main` layout |
+| `ctrl-escape` | The Start menu |
+| `ctrl-shift-escape` | Close Program: every terminal Herdr runs, and End Task |
 
 ## What it needs
 
