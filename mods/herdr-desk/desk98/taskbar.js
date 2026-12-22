@@ -88,7 +88,8 @@ export default class Taskbar {
         cx.notify();
       }
     });
-    if (shared("win98.start")) setShared("win98.start", null);
+    // What was going on when Herdr quit or this mod was reloaded: an open Start menu, an edge of Notepad being dragged.
+    for (const key of ["win98.start", "desk98.drag"]) if (shared(key)) setShared(key, null);
     // Herdr just started with this layout on: always boot. Else (a switch to it, a reload of the mod) the
     // half-hour rule below.
     cx.spawn(async () => {
@@ -143,14 +144,31 @@ export default class Taskbar {
     else openAgent(where.startsWith("/") ? { folder: where } : {});
   }
 
-  // The games' and Notepad's windows: one per open (or minimized) one, by key, so each comes back where it was
-  // dragged last; a minimized one draws nothing.
+  // The games' and Notepad's windows: one per open (or minimized) one; a minimized one draws nothing. Each comes back
+  // where it was dragged last: a game by its key, which Herdr remembers the place of, and Notepad as below.
   syncWindows() {
     const open = { ...apps(), "desk98-notepad": shared(NOTES) };
     const props = { mines: { part: "base", role: "mines" }, sol: { part: "base", role: "sol" }, "desk98-notepad": { part: "desk98", role: "notepad" } };
+    // Notepad opens where it was left, which notepad.js keeps: Herdr puts a window with a key back where it was
+    // dropped whatever `at` says, and cannot move an open one. So Notepad is closed and opened again when it asks
+    // (desk98.move, its id): from the corner of Herdr's window while its left or top edge is dragged (desk98.drag),
+    // with the room to grow into, then where it ended up. Herdr opens a window wherever `at` says, so a place outside
+    // Herdr's window is brought back to where its title bar can be reached.
+    const kept = shared("desk98.place"), view = this.viewport;
+    const inside = (at, room) => Math.max(0, Math.min(at, room - 120));
+    const place = shared("desk98.drag") ? { x: 0, y: 0 } : kept && view ? { x: inside(kept.x, view.width), y: inside(kept.y, view.height) } : kept;
+    const asks = shared("desk98.move");
+    if (asks && asks === this.windows["desk98-notepad"]) {
+      setShared("desk98.move", null);
+      closeOverlay(asks);
+      delete this.windows["desk98-notepad"];
+    }
     for (const key of Object.keys(props)) {
+      const notepad = key === "desk98-notepad";
       if (open[key] && !this.windows[key]) {
-        this.windows[key] = openOverlay({ mod: "herdr-desk", kind: "window", frame: "none", key, props: props[key] });
+        if (notepad) setShared("desk98.window", null); // whose it was does not count while this one opens
+        this.windows[key] = openOverlay({ mod: "herdr-desk", kind: "window", frame: "none", props: props[key], ...(notepad && place ? { at: place } : { key }) });
+        if (notepad) setShared("desk98.window", this.windows[key]); // any other Notepad closes itself (notepad.js)
       } else if (!open[key] && this.windows[key]) {
         closeOverlay(this.windows[key]);
         delete this.windows[key];

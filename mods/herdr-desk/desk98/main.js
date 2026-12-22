@@ -1,7 +1,7 @@
 // desk98: the Herdr98_retro roles, given by props { role }:
 //   taskbar  the taskbar, which also runs the layout's commands (taskbar.js)
 //   viewer   the Markdown Viewer (the layout's markdown-viewer block)
-//   notepad  the global Notepad window the taskbar opens (key desk98-notepad)
+//   notepad  the global Notepad window the taskbar opens (syncWindows)
 //   prefix   the cmd-b prefix popup the taskbar opens (prefix.js)
 //   desktop  win98's desktop icons, in a grid
 //   window   a pane's title bar, win98's as it is (../base/window.js)

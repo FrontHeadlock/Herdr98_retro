@@ -4,11 +4,12 @@
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex, Popover, Textarea, TextareaState, Input, InputState, ScrollHandle } from "gpui-base";
-import { run, spaces, checking, shared, setShared, readTextFile, writeTextFile, exec, settings, home } from "herdr";
+import { run, spaces, checking, shared, setShared, closeOverlay, readTextFile, writeTextFile, exec, settings, home } from "herdr";
 import { C, unit, root, win, button, control, field, well, icon, own, bevel } from "../base/kit.js";
 import { mono } from "../w98.js";
 
-const APP = "desk98.notepad", DRAFT = "desk98.recovery", SIZE = "desk98.size";
+const APP = "desk98.notepad", DRAFT = "desk98.recovery", SIZE = "desk98.size", PLACE = "desk98.place", DRAG = "desk98.drag", MOVE = "desk98.move";
+const WINDOW = "desk98.window"; // the id of the window the taskbar opened last
 const NOTES = home() + "/Desktop/docs/Notepad";
 
 // [label, command, shortcut]; null draws a line. A command that is a setting shows ✓ while it is on.
@@ -56,7 +57,8 @@ function screen() {
 const clamp = (u, room, { w, h }) => ({ w: Math.min(room.w, Math.max(u(340), w)), h: Math.min(room.h, Math.max(u(235), h)) });
 
 export default class Notepad {
-  init(_, cx) {
+  init({ overlay }, cx) {
+    this.overlay = overlay;
     this.focus = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     this.entry = InputState.new();
@@ -66,11 +68,15 @@ export default class Notepad {
       c.notify();
     });
     this.box = shared(SIZE) || { w: 550, h: 365 };
+    // A left or top edge is being dragged, and this window was opened for it (grab): it goes on with the drag.
+    this.drag = shared(DRAG) || null;
+    this.far = Boolean(this.drag);
+    this.spot = this.drag && { x: this.drag.px, y: this.drag.py };
     this.message = "";
     this.error = "";
-    this.status = true;
     const draft = shared(DRAFT);
     this.wrap = draft?.wrap ?? true;
+    this.status = draft?.status ?? true;
     this.tabs = [];
     this.memos = 0;
     for (const tab of draft?.tabs || []) this.add(tab);
@@ -123,6 +129,7 @@ export default class Notepad {
     setShared(DRAFT, {
       index: this.index,
       wrap: this.wrap,
+      status: this.status,
       // The draft is plain text in Herdr's shared.json, rewritten as one types: a tab that is saved as it
       // stands says so with `same` rather than holding its text a second time in `saved`.
       tabs: this.tabs.map((t) => {
@@ -333,7 +340,7 @@ export default class Notepad {
       case "find": this.ask(c, "find", "Find", this.lastFound || ""); break;
       case "folder": this.openNotesFolder(c); break;
       case "save": case "as": case "quick": case "all": this.save(c, name); break;
-      case "status": this.status = !this.status; break;
+      case "status": this.status = !this.status; this.pending = true; break;
       case "wrap":
         this.wrap = !this.wrap;
         for (const t of this.tabs) t.input.set_soft_wrap(this.wrap);
@@ -356,6 +363,12 @@ export default class Notepad {
   // ---- drawing
 
   render(cx) {
+    // A taskbar that started again (Herdr reloads a mod whose file changed) opened a window of its own: this one goes.
+    const newest = shared(WINDOW);
+    if (newest && newest !== this.overlay && !this.closed) {
+      this.closed = true;
+      closeOverlay(this.overlay);
+    }
     const open = checking() || shared(APP) === "open";
     if (open !== this.visible && !checking()) this.show(cx, open);
     if (!open || this.closed) return div();
@@ -386,14 +399,17 @@ export default class Notepad {
         this.command(name, c);
       })
       .on_window_mouse_move((e, c) => {
-        if (e.pressed_button !== "left") this.drag = this.dragTab = null;
-        if (this.drag) this.resize(u, room, e.position, c);
+        if (e.pressed_button !== "left") this.dragTab = null;
+        if (this.drag) return e.pressed_button === "left" ? this.resize(u, room, e.position, c) : this.drop();
+        if (!e.pressed_button && !this.far && !this.moving) this.keepPlace(e.bounds);
       })
       .on_window_mouse_up("left", () => {
-        if (this.drag) setShared(SIZE, this.box);
-        this.drag = this.dragTab = null;
+        if (this.drag) this.drop();
+        this.dragTab = null;
       });
-    return root(u, this.max ? frame : frame.children(this.grips(u)));
+    const all = this.max ? frame : frame.children(this.grips(u));
+    // Opened from the corner of Herdr's window for a drag of the left or top edge: the room up to where it is.
+    return root(u, this.far ? div().pl(this.spot.x / room.zoom).pt(this.spot.y / room.zoom).child(all) : all);
   }
 
   // Minimized or brought back: from the taskbar, so a moment after this frame.
@@ -511,9 +527,10 @@ export default class Notepad {
 
   // ---- the window's size
 
-  // Its edges and corners, to drag.
+  // Its edges and corners, to drag. A dialog or a save would not outlive the new window of a left or top edge (grab).
   grips(u) {
-    return Object.entries(RESIZE).map(([side, cursor]) => {
+    const sides = Object.entries(RESIZE).filter(([side]) => !(this.dialog || this.busy) || !/[nw]/.test(side));
+    return sides.map(([side, cursor]) => {
       const at = (edge) => side.includes(edge);
       let grip = div().absolute().id("grip-" + side);
       grip = at("n") ? grip.top(0) : at("s") ? grip.bottom(0) : grip.top(u(7)).bottom(u(7));
@@ -522,17 +539,60 @@ export default class Notepad {
       else grip = cursor === "ns" ? grip.h(u(3)) : grip.w(u(3));
       return grip[`cursor_${cursor}_resize`]().on_mouse_down("left", (e, c) => {
         c.stop_propagation();
-        this.drag = { ...this.box, ...e.position, side };
+        this.grab(side, e.position);
       });
     });
   }
 
+  // An edge or corner is pressed. Herdr keeps a window's top left where it is and cuts off what is drawn outside
+  // it, so for the left or top edge to follow the pointer the taskbar opens the window again from the corner of
+  // Herdr's window, with the room to grow into (syncWindows), and once more where it ends up (drop).
+  // shortcut: Undo and the scrolled place start over then, as Herdr frees a text box with its window; when Herdr can
+  // move an open window, move it.
+  grab(side, position) {
+    this.box = clamp(unit(), screen(), this.box); // as it is drawn: the kept size may be from a bigger window
+    const place = shared(PLACE), drag = { ...this.box, ...position, side };
+    if (!/[nw]/.test(side)) return void (this.drag = drag);
+    if (!place) return; // not known before the pointer has been over the window, and it is over it now
+    setShared(DRAG, { ...drag, px: place.x, py: place.y });
+    this.reopen();
+  }
+
+  reopen() {
+    this.moving = true; // this window is about to close: where it is now is no longer its place
+    this.persist(); // the caret too, which only a change of the text would have written
+    setShared(MOVE, this.overlay);
+  }
+
   resize(u, room, position, c) {
-    const { side, w, h, x, y } = this.drag, dx = (position.x - x) / room.zoom, dy = (position.y - y) / room.zoom;
+    const { side, w, h, x, y, px, py } = this.drag, dx = (position.x - x) / room.zoom, dy = (position.y - y) / room.zoom;
+    const west = side.includes("w"), north = side.includes("n");
+    // A left or top edge stops at the edge of Herdr's window.
     this.box = clamp(u, room, {
-      w: w + (side.includes("w") ? -dx : side.includes("e") ? dx : 0),
-      h: h + (side.includes("n") ? -dy : side.includes("s") ? dy : 0),
+      w: west ? Math.min(w - dx, w + px / room.zoom) : w + (side.includes("e") ? dx : 0),
+      h: north ? Math.min(h - dy, h + py / room.zoom) : h + (side.includes("s") ? dy : 0),
     });
+    // The corner moves by what the size changed.
+    if (this.far) this.spot = { x: px + (west ? (w - this.box.w) * room.zoom : 0), y: py + (north ? (h - this.box.h) * room.zoom : 0) };
     c.notify();
+  }
+
+  // Where the window is (window px): Herdr moves it by its title bar and does not say where to. The taskbar opens
+  // it there the next time (syncWindows).
+  // shortcut: taken to be the same px `at` is given in, which holds at zoom 1; check both if the zoom is used.
+  keepPlace({ x, y }) {
+    const place = shared(PLACE);
+    if (place?.x !== x || place?.y !== y) setShared(PLACE, { x, y });
+  }
+
+  // The drag is over (or its button was let go where no release was seen): the size is kept, and a window opened
+  // for the drag is opened again where it ended up.
+  drop() {
+    this.drag = null;
+    setShared(SIZE, this.box);
+    if (!shared(DRAG)) return;
+    if (this.far) setShared(PLACE, this.spot);
+    setShared(DRAG, null);
+    this.reopen();
   }
 }
