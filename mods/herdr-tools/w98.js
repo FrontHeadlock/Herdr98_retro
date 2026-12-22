@@ -3,7 +3,7 @@
 // classic Mac would (1 px black frames, striped title bars, rounded buttons) and is used while a layout whose file
 // name starts with "Herdr7" is shown, so one set of panel mods serves both layouts.
 // Kept twice, in herdr-desk and herdr-tools, because mods do not import from each other. Keep both identical:
-// edit mods/herdr-desk/w98.js, then run ~/herdr98-rebuild/sync-w98.sh.
+// edit mods/herdr-desk/w98.js, then run `node tools/sync-shared.mjs` (tools/shared-copies.test.mjs checks it).
 
 import { div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";

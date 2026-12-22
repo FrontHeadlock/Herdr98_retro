@@ -1,0 +1,23 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The mods' pure logic and the usage panel under a test host. Nothing to install: Node's own test runner.
+      # The System tab's one macOS-only test skips itself here.
+      - run: tools/test.sh
+      # Not yet: building the fonts. It needs the Latin originals in mods/herdr-desk/fonts/, which the
+      # repository does not hold yet (tools/build-fonts.py lists them); add `uv run --with fonttools python
+      # tools/build-fonts.py --out "$RUNNER_TEMP/fonts"` here once they are in.

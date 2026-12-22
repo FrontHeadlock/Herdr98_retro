@@ -1,11 +1,11 @@
 // Fresh-data watches (review blocker 7). Runs the real panel mod.
-// node --experimental-vm-modules --test 'app/**/*.test.js'
+// node --experimental-vm-modules --test
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import {
   Host, loadDefault, flush, layoutWith, jsonResult, LOCAL_JSON, parentDir, DEBOUNCE_MS, HIDDEN_MS,
-} from "../../test-support/host-harness.js";
+} from "../../../tools/test-support/host-harness.js";
 
 const usageMain = fileURLToPath(new URL("./main.js", import.meta.url));
 const host = new Host();
