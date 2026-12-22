@@ -5,7 +5,7 @@
 
 import { div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { settings, shared, layout, openOverlay } from "herdr";
+import { settings, shared, layout, focused, openOverlay } from "herdr";
 
 /** The colors by name. */
 export const C = {
@@ -57,9 +57,12 @@ export const own = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagat
 /** Whether the host can paint paths (charts): `herdr-app check` loads the mods without a window. */
 export const canPaint = () => typeof window !== "undefined" && typeof window?.paint_path === "function";
 
-/** Opens the New Agent dialog (mods/herdr-tools/agent). p: { folder, on } to start in that folder (on: its machine). */
+/**
+ * Opens the New Agent dialog (mods/herdr-tools/agent). p: folder to start in that folder (on: its machine), space
+ * for a tab in that space. The focused terminal's folder goes with it: the dialog has the focus once it is open.
+ */
 export function openAgent(p = {}) {
-  return openOverlay({ mod: "herdr-tools", kind: "dialog", modal: true, frame: "none", width: unit()(430), props: { part: "agent", ...p } });
+  return openOverlay({ mod: "herdr-tools", kind: "dialog", modal: true, frame: "none", width: unit()(430), props: { part: "agent", cwd: focused()?.cwd ?? null, ...p } });
 }
 
 /** The root of a panel: the face, font and size. */

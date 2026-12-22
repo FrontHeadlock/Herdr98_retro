@@ -11,8 +11,9 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, spaces, panes, agents, run, shared, setShared, nextCommand, exec, settings, openOverlay, closeOverlay } from "herdr";
 import {
   C, BADGE, unit, root, bevel, button, etch, grip, icon, programIcon, sfx, apps, setApp, label, own,
-  fitLayout, openMenu, openDialog, openAgent, dither, perform,
+  fitLayout, openMenu, openDialog, dither, perform,
 } from "../base/kit.js";
+import { openAgent } from "../w98.js";
 import { syncDocument } from "./document.js";
 import { showPrefix } from "./prefix.js";
 import { startItems, NOTEPAD } from "./startmenu.js";

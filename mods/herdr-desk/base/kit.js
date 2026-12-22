@@ -7,7 +7,7 @@
 
 import { div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { settings, shared, setShared, playSound, run, layout, openOverlay, exec, focused, home, window as appWindow } from "herdr";
+import { settings, shared, setShared, playSound, run, layout, openOverlay, exec, home, window as appWindow } from "herdr";
 
 export const C = {
   face: "#c0c0c0",
@@ -375,11 +375,6 @@ export function openDialog(kind, p = {}) {
     width: (w * k) / zoom(),
     props: { part: "base", role: "dialog", kind, ...p },
   });
-}
-
-/** Opens the New Agent dialog (mods/herdr-tools/agent): p.folder to start in that folder, p.space for a tab in that space. */
-export function openAgent(p = {}) {
-  return openOverlay({ mod: "herdr-tools", kind: "dialog", modal: true, frame: "none", width: (430 * scale()) / zoom(), props: { part: "agent", cwd: focused()?.cwd ?? null, ...p } });
 }
 
 /** Does what a menu item or icon says: { run, dialog, app, shared, url, sound }. */
