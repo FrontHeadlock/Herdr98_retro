@@ -29,12 +29,16 @@ async function press(key) {
   await flush();
 }
 
-test("Ctrl+Esc opens the Start menu, and closes it again", async () => {
+test("Ctrl+Esc opens the Start menu, and closes it again with the menus opened from it", async () => {
   await press("ctrl-escape");
-  assert.ok(host.shared.get("win98.start"), "the Start menu is open");
-  assert.equal(host.overlays.at(-1).props.start, true, "what opened is the Start menu");
+  const start = host.shared.get("win98.start");
+  assert.equal(host.overlays[start - 1].props.start, true, "what opened is the Start menu");
+  host.shared.set("win98.menus", [{ id: 7, parents: [start] }, { id: 8, parents: [start, 7] }]);
   await press("ctrl-escape");
-  assert.equal(host.shared.get("win98.start") ?? null, null);
+  assert.equal(host.shared.get("win98.start"), null);
+  assert.deepEqual(host.closedOverlays.toSorted(), [start, 7, 8]);
+  await press("ctrl-escape");
+  assert.equal(host.overlays.length, 2, "and opens it once more");
 });
 
 test("Ctrl+Shift+Esc opens Close Program, where Enter ends nothing: End Task does, on a click", async () => {

@@ -13,6 +13,7 @@ import {
   C, BADGE, DAYS, MONTHS, unit, root, bevel, button, etch, grip, icon, programIcon, sfx, apps, setApp, label, own,
   fitLayout, openMenu, openDialog, dither, perform,
 } from "../base/kit.js";
+import { closeTree } from "../base/menu.js";
 import { openAgent } from "../w98.js";
 import { syncDocument } from "./document.js";
 import { showPrefix } from "./prefix.js";
@@ -178,7 +179,11 @@ export default class Taskbar {
 
   // Over the Start button, or where the taskbar is when it was never pressed.
   toggleStart(bounds) {
-    if (shared("win98.start")) return setShared("win98.start", null);
+    const open = shared("win98.start");
+    if (open) {
+      closeTree(open);
+      return setShared("win98.start", null);
+    }
     sfx("start");
     setShared("win98.start", openMenu(startItems(this.installed), bounds && { above: bounds }, { start: true }));
   }

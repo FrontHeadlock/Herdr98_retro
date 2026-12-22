@@ -11,8 +11,8 @@ function openMenus() {
   return shared("win98.menus") ?? [];
 }
 
-/** Closes a submenu and every submenu opened from it. */
-function closeTree(id) {
+/** Closes a menu and every submenu opened from it. */
+export function closeTree(id) {
   const all = openMenus();
   const doomed = all.filter((m) => m.id === id || m.parents.includes(id)).map((m) => m.id);
   if (!doomed.includes(id)) doomed.push(id);
