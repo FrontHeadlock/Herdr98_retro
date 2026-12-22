@@ -51,6 +51,17 @@ test("the Address popup: the folders a typed path begins", () => {
   assert.deepEqual(python(FOLDERS, `${dir}/한글`, dir).dirs, [join(dir, "한글폴더".normalize("NFD"))]);
 });
 
+test("a named pipe, which would wait for a writer, is not read", () => {
+  execFileSync("mkfifo", [join(dir, "src", "pipe")]);
+  try {
+    const quick = (...args) => JSON.parse(execFileSync("python3", ["-I", "-c", LIST, ...args], { encoding: "utf8", timeout: 5000 }));
+    assert.deepEqual(labels(quick("Project", dir, "needle")), ["src/main.js:2: needle here"]);
+    assert.deepEqual(labels(quick("Files", dir, join(dir, "src", "pipe"))).slice(1), ["(binary file - no preview)"]);
+  } finally {
+    rmSync(join(dir, "src", "pipe"));
+  }
+});
+
 test("where a typed path leads", () => {
   assert.equal(resolve("src"), `d\n${join(dir, "src")}\n`);
   assert.equal(resolve(join(dir, "a.txt")), `f\n${join(dir, "a.txt")}\n`);

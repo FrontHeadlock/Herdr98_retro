@@ -21,7 +21,7 @@ HOME=Path.home().resolve()
 if mode=='Files' and q:
  f=Path(q).expanduser().resolve(strict=True)
  add('.. '+f.parent.name+'/',str(f.parent),'dir')
- data=f.open('rb').read(24000)
+ data=f.open('rb').read(24000) if f.is_file() else b'\0'
  if b'\0' in data: add('(binary file - no preview)')
  else:
   lines=data.decode('utf-8','replace').splitlines()
@@ -53,7 +53,7 @@ else:
    for name in sorted(files):
     full=p/name
     try:
-     if full.is_symlink() or full.stat().st_size>4*1024*1024: continue
+     if full.is_symlink() or not full.is_file() or full.stat().st_size>4*1024*1024: continue
      with full.open('rb') as fh:
       if b'\0' in fh.read(4096): continue
      with full.open('r',encoding='utf-8',errors='replace') as fh:

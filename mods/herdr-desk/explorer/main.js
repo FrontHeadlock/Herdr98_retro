@@ -30,6 +30,9 @@ function fileIcon(name) {
 export default class Explorer extends View {
   init(_, cx) {
     this.places = new Map();
+    // The machines (null: this Mac) without python3: a new place there is not read by itself, as each run makes macOS
+    // offer the install again (python.js).
+    this.missing = new Set();
     this.prepare(cx);
   }
 
@@ -41,7 +44,7 @@ export default class Explorer extends View {
     if (!this.places.has(key)) {
       if (this.places.size >= MOST_PLACES) this.places.delete(this.places.keys().next().value);
       // seq, dropSeq: the newest read of the list and of the popup; an answer to an older one is dropped.
-      this.places.set(key, { root, on: space?.machine ?? null, dir: root, file: "", kind: "Folder", query: "", history: [], rows: [], seq: 0, drop: null, dropSeq: 0 });
+      this.places.set(key, { root, on: space?.machine ?? null, dir: root, file: "", kind: "Folder", query: "", history: [], rows: [], note: "Press Refresh to read this folder.", seq: 0, drop: null, dropSeq: 0 });
     }
     return this.places.get(key);
   }
@@ -65,7 +68,7 @@ export default class Explorer extends View {
         if (n === s.dropSeq) this.folders(s, cx, typed.trim());
       });
     });
-    this.load(s, cx);
+    if (!this.missing.has(s.on)) this.load(s, cx);
   }
 
   setSearch(s, value) {
@@ -78,7 +81,7 @@ export default class Explorer extends View {
   // Fills the popup under Address: the folders that match what is typed or, without it, the folders that hold this
   // one and then its subfolders.
   folders(s, c, typed) {
-    if (s.missing) return; // it reads with the same python3
+    if (this.missing.has(s.on)) return; // it reads with the same python3
     const browse = typed === undefined, n = ++s.dropSeq;
     c.spawn(async (cx) => {
       try {
@@ -111,9 +114,11 @@ export default class Explorer extends View {
     }
     s.addressNote = "";
     c.notify();
+    const going = (s.going = {}); // a later Go, or anything opened meanwhile, drops this one's answer
     c.spawn(async (cx) => {
       try {
         const r = await exec("/bin/sh", ["-c", RESOLVE, "sh", typed, s.dir], { on: s.on, timeout: 8000 });
+        if (s.going !== going) return;
         const [kind, path] = r.stdout.trim().split("\n");
         if (kind === "d" || kind === "f") {
           this.open(s, cx, path, kind === "f");
@@ -121,7 +126,7 @@ export default class Explorer extends View {
           s.address.set_value(s.addressFor);
         } else s.addressNote = `Can't find "${typed}"`;
       } catch (e) {
-        s.addressNote = String(e).slice(-120);
+        if (s.going === going) s.addressNote = String(e).slice(-120);
       }
       cx.notify();
     });
@@ -174,7 +179,8 @@ export default class Explorer extends View {
     }
     const n = ++s.seq, searching = s.query && !s.file;
     const args = searching ? [s.kind, s.dir, s.query] : ["Files", s.dir, s.file];
-    Object.assign(s, { selected: null, rows: [], note: "Loading...", missing: false });
+    Object.assign(s, { selected: null, rows: [], note: "Loading...", going: null });
+    this.missing.delete(s.on);
     cx.notify();
     cx.spawn(async (c) => {
       try {
@@ -188,8 +194,8 @@ export default class Explorer extends View {
       } catch (e) {
         if (n === s.seq) {
           // No python3 where the files are: said as that, with how to install it.
-          s.missing = noPython(e);
-          s.note = s.missing ? "" : String(e).slice(-180);
+          if (noPython(e)) this.missing.add(s.on);
+          s.note = String(e).slice(-180);
         }
       }
       c.notify();
@@ -303,8 +309,7 @@ export default class Explorer extends View {
 
   list(u, s) {
     const list = v_flex().id("explorer-" + s.seq).flex_1().min_h(0).overflow_y_scrollbar();
-    if (s.missing) list.child(missing(u, pythonMissing(s.on)));
-    else if (!s.rows.length) list.child(div().p(u(4)).child(s.note));
+    if (!s.rows.length) list.child(this.missing.has(s.on) ? missing(u, pythonMissing(s.on)) : div().p(u(4)).child(s.note));
     return list.children(s.rows.map(([label, path, kind], i) => (!kind && s.file ? this.textLine(u, i, label) : this.entry(u, s, i, { label, path, kind }))));
   }
 
