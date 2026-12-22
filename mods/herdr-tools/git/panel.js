@@ -112,7 +112,7 @@ export default class Panel {
       try { state = await scan(root, on); } catch (e) { error = String(e?.message ?? e); }
       this.loading = false;
       this.watch.done(started, Date.now() - started);
-      if (this.root !== root) return;
+      if (this.root !== root) { this.read(c); return; } // the focus moved to another repository meanwhile
       if (state) this.state = state;
       this.error = error;
       this.past(c);

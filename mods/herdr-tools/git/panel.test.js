@@ -1,4 +1,5 @@
-// The Git tab's History: what a click on a commit's file opens. Loads the real mod on the test host.
+// The Git tab: what a click on a commit's file opens, and moving to another repository. Loads the real mod on the
+// test host.
 // tools/test.sh mods/herdr-tools/git/panel.test.js
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -34,4 +35,23 @@ test("a file of a commit opens as what that commit changed in it", async () => {
   const { n: _when, ...opened } = host.shared.get("desk-git.open");
   assert.deepEqual(opened, { root: ROOT, on: null, path: "src/a.js", commit: { sha: SHA, parent: PARENT, subject: "Fix it" } });
   assert.deepEqual(host.runs.at(-1), { name: "layout.show", args: { id: "git-diff" } });
+});
+
+test("a move to another repository while the first is being read: the second is read at once", async () => {
+  const OTHER = "/home/user-1/other", at = (cwd) => Object.assign(host, { focused: { pane: "p1", cwd }, panes: () => [{ pane: "p1", cwd }] });
+  Object.assign(host, { layout: deskLayout("git"), props: { part: "git" } });
+  at(ROOT);
+  const view = new Tools();
+  view.init(host.props, host.cx);
+  await host.advance(500);
+  host.calls.at(-1).settle({ code: 0, stdout: `${ROOT}\n`, stderr: "" });
+  await flush();
+  const [slow] = host.calls.filter((c) => !c.settled); // git status in the first one, still running
+  at(OTHER);
+  await host.advance(500);
+  host.calls.at(-1).settle({ code: 0, stdout: `${OTHER}\n`, stderr: "" });
+  await flush();
+  slow.settle({ code: 0, stdout: "## main\0", stderr: "" });
+  for (let i = 0; i < 3; i++) await answer();
+  assert.ok(host.calls.some((c) => c.raw.args.includes("status") && c.raw.options.cwd === OTHER), host.debug());
 });

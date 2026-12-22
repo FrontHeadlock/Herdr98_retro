@@ -39,26 +39,29 @@ export function fileRow(u, id, f, o = {}) {
 }
 
 export class HistoryView {
-  constructor() { this.key = null; this.commits = []; this.more = false; this.ahead = new Set(); this.sel = null; this.files = null; this.loading = false; this.error = ""; this.branch = null; this.seen = shared(DONE)?.n ?? 0; }
+  constructor() { this.start(null, null); this.ahead = new Set(); this.loading = false; this.seen = shared(DONE)?.n ?? 0; }
 
-  // What the list depends on: the repository, the branch shown, and where HEAD and the upstream are.
-  keyOf(s) { return JSON.stringify([s.on, s.root, this.branch, s.head, s.branch.name, s.branch.ahead, s.branch.behind]); }
+  // Starts over with a branch (a short name) of a repository, or with what is checked out there (null).
+  start(repo, branch) { Object.assign(this, { repo, branch, key: null, commits: [], more: false, sel: null, files: null, error: "" }); }
 
   /** Reads the list when the repository moved since it was read. Call it on a timer and after a click. */
   sync(cx, s, force = false) {
-    if (!s || this.loading) return;
+    if (!s) return;
+    const repo = JSON.stringify([s.on, s.root]);
+    if (repo !== this.repo) this.start(repo, null); // the branch that was shown is the other repository's
+    if (this.loading) return;
     // The branch that was shown has been deleted: back to the checked out one.
     const d = shared(DONE);
-    if (d && d.n !== this.seen) { this.seen = d.n; if (d.kind === "tree" && d.gone && d.gone === this.branch) { this.branch = null; this.commits = []; this.sel = null; this.files = null; } }
-    const key = this.keyOf(s);
+    if (d && d.n !== this.seen) { this.seen = d.n; if (d.kind === "tree" && d.gone && d.gone === this.branch) this.start(repo, null); }
+    // What the list depends on besides: where HEAD and the upstream are.
+    const key = JSON.stringify([s.head, s.branch.name, s.branch.ahead, s.branch.behind]);
     if (key === this.key && !force) return;
-    const same = this.key !== null && JSON.parse(this.key)[1] === s.root && JSON.parse(this.key)[2] === this.branch;
-    this.load(cx, s, key, same ? Math.max(PAGE, this.commits.length) : PAGE, 0);
+    this.load(cx, s, key, Math.max(PAGE, this.commits.length), 0);
   }
 
   load(cx, s, key, count, skip) {
     this.loading = true;
-    const branch = this.branch;
+    const { repo, branch } = this;
     cx.spawn(async (c) => {
       let page = null, ahead = null, error = "";
       try {
@@ -66,7 +69,7 @@ export class HistoryView {
         ahead = await unpushed(s.root, s.on, branch);
       } catch (e) { error = String(e?.message ?? e); }
       this.loading = false;
-      if (branch !== this.branch) { c.notify(); return; }
+      if (repo !== this.repo || branch !== this.branch) { c.notify(); return; }
       this.error = error;
       if (page) {
         this.commits = skip ? [...this.commits, ...page.commits] : page.commits;
@@ -82,8 +85,9 @@ export class HistoryView {
 
   /** Shows another branch's commits (a short name), or the checked out one's (null). */
   show(cx, s, branch) {
-    if (branch === this.branch) return;
-    this.branch = branch; this.commits = []; this.more = false; this.sel = null; this.files = null; this.key = null; this.error = "";
+    const repo = JSON.stringify([s.on, s.root]);
+    if (repo === this.repo && branch === this.branch) return;
+    this.start(repo, branch);
     this.sync(cx, s);
   }
 
