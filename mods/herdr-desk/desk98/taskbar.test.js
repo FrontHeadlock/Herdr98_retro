@@ -34,6 +34,14 @@ test("Close in a tab's right-click menu asks before it ends the tab's programs",
   assert.deepEqual([host.overlays.at(-1).props.kind, host.overlays.at(-1).props.title], ["confirm", "Close Tab"]);
 });
 
+test("Refresh on the desktop switches to the layout that is shown, a renamed copy too", async () => {
+  host.shared.set("layout", "my_copy");
+  const desk = await open({ part: "desk98", role: "desktop", columns: 2 });
+  node(desk.render(host.cx), "desktop").attrs["on_mouse_down:right"]({}, host.cx);
+  const refresh = host.overlays.at(-1).props.items.find((it) => it.label === "&Refresh");
+  assert.deepEqual(refresh.act.run, ["layout.switch", { name: "my_copy" }]);
+});
+
 test("Large Fonts makes every bar of the layout as tall as what it draws, and Small Fonts puts it back", async () => {
   // The bars: the blocks a column gives a height in px.
   const bars = (n) => (n.children ?? []).flatMap((c) => (n.type === "column" && c.type === "block" && c.size?.px ? [[c.id, c.size.px]] : bars(c)));

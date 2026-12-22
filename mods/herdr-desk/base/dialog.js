@@ -684,11 +684,10 @@ export default class Dialog {
         ),
       );
     const month = MONTHS[d.getMonth()];
-    const time = d.toLocaleTimeString("en-US");
+    const [hours, minutes, seconds] = [d.getHours(), d.getMinutes(), d.getSeconds()], two = (n) => String(n).padStart(2, "0");
+    const time = `${hours % 12 || 12}:${two(minutes)}:${two(seconds)} ${hours < 12 ? "AM" : "PM"}`;
     const offset = -d.getTimezoneOffset();
-    const offsetHours = String(Math.floor(Math.abs(offset) / 60)).padStart(2, "0");
-    const offsetMinutes = String(Math.abs(offset) % 60).padStart(2, "0");
-    const timeZone = `UTC${offset < 0 ? "-" : "+"}${offsetHours}:${offsetMinutes}`;
+    const timeZone = `UTC${offset < 0 ? "-" : "+"}${two(Math.floor(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`;
     return v_flex()
       .p(u(10))
       .gap(u(10))

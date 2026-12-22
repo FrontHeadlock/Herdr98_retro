@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { spaces, run } from "herdr";
+import { spaces, run, shared } from "herdr";
 import { C, BADGE, unit, root, icon, openMenu, openDialog, setApp, sfx } from "../base/kit.js";
 import { closeSpace, newSpace, newTab, renameSpace } from "./dialogs.js";
 
@@ -14,7 +14,7 @@ const desktopMenu = () => [
   { label: "Arrange &Icons", sub: [{ label: "by &Name", disabled: true }, { label: "by &Type", disabled: true }, { label: "&Auto Arrange", checked: true, disabled: true }] },
   { label: "Line &up Icons", disabled: true },
   LINE,
-  { label: "&Refresh", act: { run: ["layout.switch", { name: "Herdr98_retro" }] } },
+  { label: "&Refresh", act: { run: ["layout.switch", { name: shared("layout") }] } },
   LINE,
   { label: "&Paste", disabled: true },
   { label: "Paste &Shortcut", disabled: true },
