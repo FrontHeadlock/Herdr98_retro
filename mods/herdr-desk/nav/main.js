@@ -8,7 +8,7 @@ import {View,div} from "gpui-kit";
 import {h_flex,v_flex} from "gpui-base";
 import {run,layout,agents,panes,exec,notify,nextCommand,readTextFile,home,appHome,window as appWindow} from "herdr";
 import {openPanes,toastNotifications,usagebarCommand,checkedPaths} from "./usage-model.js";
-import {C,mac,unit,root,control,titleBar,windowTop,win98Icon} from "../w98.js";
+import {C,unit,root,control,titleBar,windowTop,win98Icon} from "../w98.js";
 
 const ALL=[["Explorer","explorer","folder-open"],["System","desk","computer"],["Skillshare","skills","programs"],["Usage","usage","taskman"],["Git","git","documents"]];
 const STACK="panel-body",PANEL="space-tools",TOAST_MS=15000,AWAY_EVERY=4; // ticks: 60 s while the window is out of sight
@@ -63,15 +63,6 @@ export default class DeskNav extends View{
   const strip=div().relative().flex_none().w_full().h(u(21))
    .child(div().absolute().bottom(0).left(u(3)).right(u(3)).h(u(1)).bg(C.hi))
    .child(h_flex().relative().size_full().items_end().pl(u(5)).children(TABS.map(([name,id])=>tab(name,id))));
-  if(mac()){
-   // System 7 has no tab strip: a row of names under the title bar, the shown one inverted, a line under the row.
-   const cell=(name,id)=>own(div().id(`nav-${id}`).flex_none().h_full().px(u(7)).flex().items_center().border_r(u(1)).border_color(C.dark)
-    .when(active===id,el=>el.bg(C.dark).text_color(C.white)).child(name).on_click(()=>show(id)));
-   const [title]=TABS.find(t=>t[1]===active)??TABS[0];
-   return root(u,windowTop(u,v_flex().size_full()
-    .child(titleBar(u,{id:"tools-title",title,right:control(u,"nav-close","close",()=>run("layout.hide",{id:PANEL}),"Close panel")}))
-    .child(h_flex().flex_1().min_h(0).border_b(u(1)).border_color(C.dark).children(TABS.map(([name,id])=>cell(name,id))))));
-  }
   const [name,,ico]=TABS.find(t=>t[1]===active)??TABS[0];
   const body=v_flex().flex_1().min_h(0).pt(u(1)).px(u(1))
    .child(titleBar(u,{id:"tools-title",title:name,icon:win98Icon(u,ico,16),

@@ -6,12 +6,12 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea, TextareaState } from "gpui-base";
-import { C, mac, font, button, field } from "../w98.js";
+import { C, font, button, field } from "../w98.js";
 import { pulls, pull, recipients, deliver, browse } from "./repo.js";
 import { tallyText, reviewText, mergeText, fixCheckMessage, threadsMessage, ghProblem } from "./pr.js";
 
 const GREEN = "#006000", AMBER = "#b07000";
-const hover = () => (mac() ? "#ccccff" : "#dcdcf0");
+const hover = () => "#dcdcf0";
 // Having no GitHub remote is an ordinary state, not a failure: it is said in grey.
 const tone = (error) => (/no GitHub remote/.test(error) ? C.gray : C.warn);
 const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.gray).child(text);

@@ -1,4 +1,4 @@
-// desk-agent: the "New Agent" dialog of the Herdr98 and Herdr7 layouts, opened as an overlay by their menus, the
+// desk-agent: the "New Agent" dialog of the Herdr98_retro layout, opened as an overlay by their menus, the
 // Explorer and the Git tab (props: overlay, and optionally folder, cwd, space, on). It asks which agents (one or
 // several), in which folder, with what first message, whether each gets a new worktree of the repository, and
 // whether they open as tabs of the shown space or in a new space, in front or in the background. Start then
@@ -8,20 +8,18 @@
 // running. It also shows how much of its 5-hour limit each picked agent has used, read from the Usage panel's
 // collector, and warns near the limit; the warning does not stop a start. What the choices mean is in plan.js.
 
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Textarea, TextareaState, Input, InputState } from "gpui-base";
 import { spaces, focused, home, appHome, knownAgents, exec, run, readTextFile, closeOverlay, checking, props } from "herdr";
-import { C, mac, unit, root, bevel, button, field, radio, titleBar, control, win98Icon, font } from "../w98.js";
+import { C, unit, root, bevel, button, field, radio, titleBar, control, win98Icon, font } from "../w98.js";
 import { expand, tilde, folders, jobs, summaryAll, usageLines } from "./plan.js";
 import { worktrees, treesRoot, treePath, branchFor } from "./worktree.js";
 import { checkedPaths } from "../usage/model.js";
 
 const wt = worktrees(exec);
-// What each skin calls Herdr's tabs and spaces (System 7: windows and folders).
-const words = () => (mac() ? { tab: "window", space: "folder", path: "Where" } : { tab: "tab", space: "space", path: "Folder" });
-const tick = (u) => (mac()
-  ? div().text_size(u(11)).line_height(`${u(9)}px`).text_color(C.text).child("\u00d7")
-  : svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(C.text));
+// What the dialog calls Herdr's tabs and spaces.
+const words = () => ({ tab: "tab", space: "space", path: "Folder" });
+const tick = (u) => svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(C.text);
 const sleep = (cx, ms) => new Promise((r) => cx.timer.after(ms, () => r()));
 
 export default class NewAgent extends View {
@@ -251,7 +249,7 @@ export default class NewAgent extends View {
     const foot = this.busy ? this.doing || "Starting..." : ready ? `${summaryAll(form, spaceName, h, w)}.` : !picked.length ? "Choose an agent." : this.tree && canTree ? "Type a branch name for the worktree." : "Choose a folder.";
     const body = v_flex().p(u(10)).gap(u(8))
       .child(h_flex().flex_none().gap(u(10)).items_center()
-        .child(mac() ? image("mods/mac7/icons/note.png").flex_none().w(u(32)).h(u(32)) : win98Icon(u, "dos", 32))
+        .child(win98Icon(u, "dos", 32))
         .child(v_flex().flex_1().min_w(0).gap(u(2)).child(div().font_weight(700).child(several ? `Start ${picked.length} new agents` : "Start a new agent"))
           .child(div().text_color(C.gray).child(`${several ? "Each runs" : "It runs"} in a terminal of its own${this.on ? ` on ${this.on}` : ""}; the message is the first thing ${several ? "each" : "it"} is told.`))))
       .child(row("Agent", v_flex().flex_1().min_w(0).gap(u(2)).child(agents)
@@ -270,6 +268,6 @@ export default class NewAgent extends View {
         .child(button(u, "na-cancel", "Cancel", () => this.close(), { w: 76, h: 23, disabled: this.busy }).flex_none()));
 
     return root(u, bevel(u, "window",
-      v_flex().child(titleBar(u, { id: "na-title", title: "New Agent", right: control(u, "na-x", "close", () => { if (!this.busy) this.close(); }, "Cancel") })).child(body), { pad: mac() ? 0 : 2, bg: C.face }));
+      v_flex().child(titleBar(u, { id: "na-title", title: "New Agent", right: control(u, "na-x", "close", () => { if (!this.busy) this.close(); }, "Cancel") })).child(body), { pad: 2, bg: C.face }));
   }
 }

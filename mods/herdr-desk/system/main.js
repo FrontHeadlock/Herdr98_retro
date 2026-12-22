@@ -22,7 +22,7 @@
 import {View,div,PathBuilder} from "gpui-kit";
 import {h_flex,v_flex} from "gpui-base";
 import {props,exec,layout} from "herdr";
-import {C,mac,unit,bevel,button,group,progress,statusBar,page,win98Icon} from "../w98.js";
+import {C,unit,bevel,button,group,progress,statusBar,page,win98Icon} from "../w98.js";
 import {SCRIPT,cpuPercent,due} from "./measure.js";
 
 const HISTORY=30,WARN=85,MEM_WARN=70,HOT=90,WARM=75,SLOW=100,STACK="panel-body",PANEL="space-tools";
@@ -36,8 +36,8 @@ const nice=(peak,steps)=>steps.find(s=>s>=peak)??peak;
 const minute=t=>Math.floor(t/60000);
 const canPaint=()=>typeof window!=="undefined"&&Boolean(window)&&typeof window.paint_path==="function";
 function find(n,id){if(n?.id===id)return n;for(const c of n?.children??[]){const f=find(c,id);if(f)return f}return null}
-// Three colors that stay apart in either skin: Win98 navy/blue/olive, System 7 black and two grays.
-const tones=()=>mac()?["#000000","#777777","#b0b0b0"]:[C.navy,C.blue,C.mid];
+// Three colors that stay apart: navy, blue, olive.
+const tones=()=>[C.navy,C.blue,C.mid];
 
 // Where a network problem likely is, from the latest probes: [sentence, bad].
 function diagnose(d){
@@ -170,13 +170,8 @@ export default class SpaceDesk extends View{
   const metric=(label,value,p,bad,own)=>v_flex().gap(u(2))
    .child(h_flex().justify_between().child(T(label)).child(div().when(Boolean(bad),e=>e.text_color(C.warn)).child(value)))
    .child(h_flex().h(u(16)).child(progress(u,p??0,{color:bad||(!own&&(p??0)>WARN)?C.warn:C.navy,h:16})));
-  // A bar of several parts, left to right: segs [{pct, color}]; Win98 blocks or a System 7 solid bar.
+  // A bar of several parts, left to right, as Win98 blocks: segs [{pct, color}].
   const stackBar=(segs,h=16)=>{
-   if(mac()){
-    const bar=h_flex().flex_1().min_w(0).h(u(h-4)).border(u(1)).border_color(C.dark).bg(C.lav);
-    for(const s of segs)bar.child(div().h_full().w(`${Math.max(0,Math.min(100,s.pct)).toFixed(1)}%`).bg(s.color));
-    return bar;
-   }
    const n=24,cells=[];
    for(const s of segs)for(let i=0;i<Math.round(Math.max(0,Math.min(100,s.pct))/100*n);i++)cells.push(s.color);
    const row=h_flex().size_full().gap(u(2)).items_center();

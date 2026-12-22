@@ -6,14 +6,14 @@
 //   Prev / Next   the file before and after it in the Git tab's list        (keys K and J)
 //   Viewed        marks the file and goes to the next one not viewed yet    (key V)
 //   Full / Split  hides or shows the terminal beside it: shared `desk-git.full`, which the layout's
-//                 syncDocument (desk98 / mac7 document.js) reads           (key F)
+//                 syncDocument (desk98, document.js) reads                (key F)
 // The keys work while the window has the keyboard: click in it first. Reads only: nothing is staged or changed.
 // It reads again when the folder watch reports a change (local repositories), and every 10 s while on screen.
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
 import { exec, run, shared, setShared, checking, window as appWindow } from "herdr";
-import { C, mac, unit, root, bevel, button, field, statusBar, titleBar, control, win98Icon } from "../w98.js";
+import { C, unit, root, bevel, button, field, statusBar, titleBar, control, win98Icon } from "../w98.js";
 import { OPEN, FULL, VIEWED, DIFF_BLOCK, scan, latest, fileDiff, commitFiles, commitDiff, shown, commands, Follow } from "./repo.js";
 import * as diff from "./diff.js";
 import { fileKey, isViewed, setViewed, neighbor, nextUnviewed, stageOf } from "./git.js";
@@ -27,7 +27,7 @@ const base = (p) => String(p).split("/").pop();
 // What tells one request from another: the repository, the commit (none: what is not committed) and the file.
 const keyOf = (r) => (r?.path ? JSON.stringify([r.on ?? null, r.root, r.commit?.sha ?? null, r.path]) : null);
 // The fixed-width font: [family, size, line height, character width], in the skin's pixels.
-const type = () => (mac() ? ["Herdr7 Mono", 12, 15, 7.2] : ["Herdr98 VGA", 16, 16, 8]);
+const type = () => ["Herdr98 VGA", 16, 16, 8];
 
 export default class Viewer {
   init(_p, cx) {
@@ -219,7 +219,7 @@ export default class Viewer {
     const status = statusBar(u, [this.notice || (req ? (req.commit ? `${req.commit.sha.slice(0, 7)}  ${req.commit.subject ?? ""}  -  ${req.path}` : req.path) : ""), [files.length ? `${seen} / ${files.length} viewed` : "", 100], [counts, 80]]);
     const title = req ? `${base(req.path)}${req.commit ? ` @ ${req.commit.sha.slice(0, 7)}` : ""} - Git Diff` : "Git Diff";
     const inner = v_flex().size_full().min_h(0)
-      .child(titleBar(u, { id: "gd-title", title, icon: mac() ? null : win98Icon(u, "documents", 16), right: control(u, "gd-close", "close", () => this.close(), "Close") }))
+      .child(titleBar(u, { id: "gd-title", title, icon: win98Icon(u, "documents", 16), right: control(u, "gd-close", "close", () => this.close(), "Close") }))
       .child(bar)
       .when(Boolean(note), (e) => e.child(note))
       .child(v_flex().flex_1().min_h(0).px(u(2)).child(field(u, body, { pad: [0, 0] }).flex_1().min_h(0)))
@@ -236,6 +236,6 @@ export default class Viewer {
         c.stop_propagation();
         c.notify();
       })
-      .child(bevel(u, "window", inner, { pad: mac() ? 0 : 2, bg: C.face }).size_full()));
+      .child(bevel(u, "window", inner, { pad: 2, bg: C.face }).size_full()));
   }
 }

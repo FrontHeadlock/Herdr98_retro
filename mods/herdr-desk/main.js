@@ -1,4 +1,4 @@
-// herdr-desk: the desk of Herdr98_retro in one mod (Herdr7_custom uses its parts too, beside its own mac7 mod). A block says which part it is with its
+// herdr-desk: the desk of Herdr98_retro in one mod. A block says which part it is with its
 // "part" prop; the part gets all of the block's props, as it did when it was a mod of its own.
 //   desk98    Herdr 98 desktop, taskbar, Notepad, viewer, prefix popup ("role" picks which)
 //   base      the Win98 kit, Clippy, dialogs, Minesweeper and Solitaire (cloned from Herdr's win98 mod)

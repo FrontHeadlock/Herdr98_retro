@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, shared, setShared, checking, window as appWindow } from "herdr";
-import { C, mac, unit, button, field, group, radio, statusBar, page, win98Icon } from "../w98.js";
+import { C, unit, button, field, group, radio, statusBar, page, win98Icon } from "../w98.js";
 import { OPEN, VIEWED, PIN, VIEW, DIFF_BLOCK, location, findRoot, scan, latest, shown, hasBlock, commands, Follow } from "./repo.js";
 import { totals, branchLine, fileKey, isViewed, setViewed } from "./git.js";
 import { HistoryView, BranchesView, fileRow, openTree } from "./views.js";
@@ -22,10 +22,8 @@ const view = () => (VIEWS.some((v) => v[0] === shared(VIEW)) ? shared(VIEW) : "c
 const MOST_ROWS = 400;
 const GREEN = "#006000";
 const base = (p) => String(p).split("/").pop();
-// The mark in a ticked box: Win98's check, System 7's cross from corner to corner.
-const tick = (u, color) => (mac()
-  ? div().text_size(u(11)).line_height(`${u(9)}px`).text_color(color).child("\u00d7")
-  : svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(color));
+// The mark in a ticked box: Win98's check.
+const tick = (u, color) => svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(color);
 const dir = (p) => { const i = String(p).lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i + 1); };
 
 export default class Panel {

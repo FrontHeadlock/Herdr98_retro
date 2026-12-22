@@ -1,7 +1,7 @@
 import {View,div} from "gpui-kit";
 import {v_flex,h_flex,InputState,Input} from "gpui-base";
 import {spaces,focused,panes,exec,shared,setShared,checking,home} from "herdr";
-import {openAgent,C,mac,mono,unit,button,field,group,radio,statusBar,page,win98Icon} from "../w98.js";
+import {openAgent,C,mono,unit,button,field,group,radio,statusBar,page,win98Icon} from "../w98.js";
 // Rebuilt: the original embedded script was cut off in the photos. Same contract: argv mode, base, q; prints
 // [[label, path, kind]] as JSON, kind "dir" | "file" | "" (a plain line). Limits per the guide, section 5.3.
 const py=[
@@ -220,7 +220,7 @@ export default class Explorer extends View{
    list=list.child(r)});
   const searching=s.query&&!s.file;
   const count=s.file?`${s.rows.length-1} line(s)`:searching?`${dirs+files} found`:`${dirs+files} object(s)`;
-  const where=s.note==="Loading..."&&!s.rows.length?"Working...":s.file?"Preview":searching?(s.kind==="Folder"?"Names":"File contents")+` matching "${s.query}"`:s.on?`On ${s.on}`:mac()?"Macintosh HD":"My Computer";
+  const where=s.note==="Loading..."&&!s.rows.length?"Working...":s.file?"Preview":searching?(s.kind==="Folder"?"Names":"File contents")+` matching "${s.query}"`:s.on?`On ${s.on}`:"My Computer";
   const body=v_flex().relative().size_full().min_h(0).p(u(6)).gap(u(5))
    .child(h_flex().gap(u(4)).items_center().child(div().flex_none().child("Address"))
     .child(field(u,h_flex().gap(u(3)).items_center().child(win98Icon(u,s.file?fileIcon(s.file):"folder-open",16))

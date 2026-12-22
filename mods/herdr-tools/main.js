@@ -1,4 +1,4 @@
-// herdr-tools: the tool tabs of Herdr98_retro and Herdr7_custom in one mod. A block says which part it is with
+// herdr-tools: the tool tabs of Herdr98_retro in one mod. A block says which part it is with
 // its "part" prop; the part gets all of the block's props, as it did when it was a mod of its own.
 //   skills   the Skillshare tab          usage   the Usage tab
 //   git      the Git tab and diff window ("role")   agent   the New Agent dialog

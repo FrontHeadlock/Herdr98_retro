@@ -8,7 +8,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { shared, setShared, openOverlay } from "herdr";
-import { openAgent, C, mac, unit, button, field, win98Icon } from "../w98.js";
+import { openAgent, C, unit, button, field, win98Icon } from "../w98.js";
 import { MOD, PART, DONE, VIEWED, PIN, log, unpushed, commitFiles, refs, terminalsIn } from "./repo.js";
 import { fileKey, isViewed } from "./git.js";
 import { ago, stamp, track } from "./history.js";
@@ -16,7 +16,7 @@ import { ago, stamp, track } from "./history.js";
 const GREEN = "#006000", PAGE = 100;
 const base = (p) => String(p).split("/").pop();
 const dir = (p) => { const i = String(p).lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i + 1); };
-const hover = () => (mac() ? "#ccccff" : "#dcdcf0");
+const hover = () => "#dcdcf0";
 const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.gray).child(text);
 
 /**

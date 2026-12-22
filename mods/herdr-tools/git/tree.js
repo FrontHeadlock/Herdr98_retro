@@ -11,7 +11,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, shared, setShared, closeOverlay, checking } from "herdr";
-import { C, mac, unit, root, field, bevel } from "../w98.js";
+import { C, unit, root, field, bevel } from "../w98.js";
 import { frame, headline, fact, line, commitList, errorBox, buttons } from "./dialog.js";
 import { DONE, PIN, terminalsIn } from "./repo.js";
 import { writer, Moved } from "./write.js";
@@ -122,7 +122,7 @@ export default class TreeDialog {
     let body;
     if (branch) {
       const b = this.b, only = b?.only ?? { count: 0, commits: [] }, can = Boolean(b?.found) && !b.held;
-      const tick = mac() ? div().text_size(u(11)).line_height(`${u(9)}px`).text_color(C.text).child("\u00d7") : svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(C.text);
+      const tick = svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(C.text);
       const box = h_flex().id("gt-lose").flex_none().h(u(17)).gap(u(5)).items_center().cursor_pointer()
         .child(bevel(u, "field", div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(this.lose, (e) => e.child(tick)), { pad: [1, 1], bg: C.white }).flex_none())
         .child(div().child(`Delete it and lose ${only.count === 1 ? "this commit" : `these ${only.count} commits`}`))

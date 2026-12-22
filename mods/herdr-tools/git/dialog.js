@@ -1,17 +1,17 @@
 // The parts the confirm dialogs share (commit.js, remote.js): the window with its title bar, the question with its
 // icon, a labelled fact, a list of commits, what git said when it refused, and the two buttons.
 
-import { div, image } from "gpui-kit";
+import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { C, mac, root, bevel, button, field, titleBar, control, win98Icon } from "../w98.js";
+import { C, root, bevel, button, field, titleBar, control, win98Icon } from "../w98.js";
 
 /** The dialog's window in the skin's style. `onClose` is the title bar's close box. */
 export const frame = (u, title, onClose, body) => root(u, bevel(u, "window",
-  v_flex().child(titleBar(u, { id: "gdl-title", title, right: control(u, "gdl-x", "close", onClose, "Cancel") })).child(body), { pad: mac() ? 0 : 2, bg: C.face }));
+  v_flex().child(titleBar(u, { id: "gdl-title", title, right: control(u, "gdl-x", "close", onClose, "Cancel") })).child(body), { pad: 2, bg: C.face }));
 
 /** The question, bold, beside the skin's icon, with a grey line under it. */
 export const headline = (u, title, sub) => h_flex().flex_none().gap(u(10)).items_center()
-  .child(mac() ? image("mods/mac7/icons/caution.png").flex_none().w(u(32)).h(u(32)) : win98Icon(u, "question", 32))
+  .child(win98Icon(u, "question", 32))
   .child(v_flex().flex_1().min_w(0).gap(u(2)).child(div().font_weight(700).child(title)).child(div().text_color(C.gray).child(sub ?? "")));
 
 export const fact = (u, label, value) => h_flex().flex_none().gap(u(4))
