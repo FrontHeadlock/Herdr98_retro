@@ -19,11 +19,6 @@ export const C = {
   dim: "#404040", warnText: "#800000", midText: "#505000", okText: "#005000", disabled: "#808080",
   hover: "#dcdcf0", // the row under the pointer
 };
-/**
- * Always false. There was a second, System 7 skin; it is gone, but the Skillshare panel (mods/herdr-tools/skills,
- * kept as close to its original as possible) still asks.
- */
-export const mac = () => false;
 
 // Herdr98 Sans = Pixelated MS Sans Serif + Galmuri11's Hangul, Herdr98 VGA = PxPlus IBM VGA 8x16 + NeoDunggeunmo's
 // (built by tools/build-fonts.py so one font pixel is one screen pixel at 11 px and 16 px). One family draws both scripts.

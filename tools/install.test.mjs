@@ -187,9 +187,9 @@ test("a mod that herdr-app check refuses is said, and the exit code tells", () =
 });
 
 test("another layout that uses the same mods is named, before it changes and before it breaks", () => {
-  put(app, "layouts/Herdr7_custom.json", '{ "content": { "mod": "herdr-desk" } }');
-  assert.match(install().out, /they change with them: Herdr7_custom/);
-  assert.match(uninstall(["--dry-run"]).out, /will not work without them: Herdr7_custom/);
+  put(app, "layouts/My_layout.json", '{ "content": { "mod": "herdr-desk" } }');
+  assert.match(install().out, /they change with them: My_layout/);
+  assert.match(uninstall(["--dry-run"]).out, /will not work without them: My_layout/);
 });
 
 test("uninstall leaves Herdr's home as it was before the install", () => {

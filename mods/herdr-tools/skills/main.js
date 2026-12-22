@@ -11,9 +11,7 @@ import { v_flex, h_flex, InputState, Input, TextView, HoverCard } from "gpui-bas
 import { exec, hc, run, spaces, agents, focused, machines, shared, setShared, theme as hostTheme, settings, layout, window as appWindow, openOverlay, closeOverlay, nextCommand, readTextFile, knownAgents, props as blockProps } from "herdr";
 // Herdr98_retro: the win98 theme is a black terminal theme; draw this panel light, in Win98 grays, like the other tabs.
 const LIGHT = { background: "#c0c0c0", foreground: "#000000", chrome: "#c0c0c0", popover: "#c0c0c0", surface: "#c0c0c0", raised: "#dfdfdf", hover: "#dfdfdf", selected: "#ffffff", input: "#ffffff", border: "#808080", muted: "#404040", dim: "#808080", accent: "#000080", accent_foreground: "#ffffff", ansi1: "#aa0000", ansi2: "#008000", ansi3: "#808000" };
-// Herdr7 (System 7): white, black lines, lavender for what is selected.
-const MAC_LIGHT = { background: "#ffffff", foreground: "#000000", chrome: "#ffffff", popover: "#ffffff", surface: "#ffffff", raised: "#eeeeee", hover: "#eeeeee", selected: "#ccccff", input: "#ffffff", border: "#000000", muted: "#444444", dim: "#888888", accent: "#000000", accent_foreground: "#ffffff", ansi1: "#cc0000", ansi2: "#007700", ansi3: "#666600" };
-const theme = () => ({ ...hostTheme(), ...(W.mac() ? MAC_LIGHT : LIGHT) });
+const theme = () => ({ ...hostTheme(), ...LIGHT });
 import {
   KINDS, SCOPES, DISCOVER, AUDIT, NOT_RUN,
   lastLine, flag, sourceLine, buildItems, shownRows, toggleLook, endedRequests, afterRead, afterChecks, hookArgs, toggleArgs, rowState, previewTargets, eligibleTargets, targetList, waitsForSync, needsLook, syncScopes, overviewAnswer, resourceProgress, remoteLine, waitingNames, mapLanes, needsBothWays, filterItems, groupItems, sourceGroups, counts,
@@ -76,7 +74,7 @@ function S() {
   return { dialog: 11, title: 11, body: 11, button: 11, secondary: 11, label: 11 };
 }
 const mono = () => W.mono()[0];
-const MONO_SIZE = () => W.mono()[1]; // the DOS font is drawn for 16 px, the Mac skin's Monaco for 10
+const MONO_SIZE = () => W.mono()[1]; // the DOS font is drawn for 16 px
 
 // ---- Look (Herdr theme tokens only) ----
 
