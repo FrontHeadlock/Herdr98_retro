@@ -20,9 +20,9 @@ export const GAP = 12 * MIN;
 export const spanOf = (range) => (RANGES.find(([k]) => k === range) ?? RANGES[2])[1];
 export const slotLabel = (range) => ({ "1h": "1 min", "6h": "5 min", "24h": "15 min", "7d": "2 h", "30d": "12 h" })[range] ?? "slot";
 
-/** The samples as % used, sorted, with the current window's start added at 0 % when it is known. */
-export function usedPoints(samples, used, windowStart) {
-  const pts = (samples ?? []).filter((s) => Array.isArray(s) && Number.isFinite(s[0]) && Number.isFinite(s[1]))
+/** The samples up to now as % used, sorted, with the current window's start added at 0 % when it is known. */
+export function usedPoints(samples, used, windowStart, now = Infinity) {
+  const pts = (samples ?? []).filter((s) => Array.isArray(s) && s[0] <= now && Number.isFinite(s[0]) && Number.isFinite(s[1]))
     .map(([t, v]) => ({ t, u: used ? v : 100 - v })).sort((a, b) => a.t - b.t);
   if (Number.isFinite(windowStart) && !pts.some((p) => Math.abs(p.t - windowStart) < MIN)) {
     pts.push({ t: windowStart, u: 0, start: true });

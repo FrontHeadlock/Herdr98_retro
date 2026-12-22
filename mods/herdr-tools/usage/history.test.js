@@ -71,6 +71,16 @@ test("a file another copy wrote in between is read again, not overwritten", asyn
   assert.ok(JSON.parse(host.files.get(FILE)).series["x|y|7d"], "the other copy's series is gone");
 });
 
+test("a damaged file is replaced, and a clock that is set back does not stop the samples", async () => {
+  host.files.set(FILE, '{"version":1,"at":1,"series":{"codex|Codex|5h":[[1,');
+  await start();
+  await run(6 * 60 * 1000);
+  assert.equal(samples(host.files.get(FILE)), 6, "one a minute, saved after 5");
+  host.now -= 60 * 60 * 1000;
+  await run(6 * 60 * 1000);
+  assert.equal(samples(host.files.get(FILE)), 13);
+});
+
 test("two scopes of one account with the same periods get a series each, and a graph button each", async () => {
   const meter = (id, label, durationTag, displayPercent) => ({ scope: { id, label }, tag: `${label} ${durationTag}`, durationTag, displayPercent, band: "high", barFill: displayPercent / 100, resetIn: "1h" });
   const windows = [meter("a", "North", "5h", 81), meter("a", "North", "7d", 83), meter("b", "South", "5h", 62), meter("b", "South", "7d", 64)];

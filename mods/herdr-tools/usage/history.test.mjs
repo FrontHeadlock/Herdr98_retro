@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { thin, prune, serialize, BUDGET, DETAIL_MS, KEEP_MS } from "./history.js";
+import { thin, parse, prune, serialize, BUDGET, DETAIL_MS, KEEP_MS } from "./history.js";
 
 const HOUR = 3600 * 1000, NOW = Date.UTC(2026, 11, 22);
 // One sample a minute for `days`, ending now.
@@ -9,6 +9,12 @@ const minutes = (days, value = 42.5) => {
   for (let t = NOW - days * 24 * HOUR; t <= NOW; t += 60 * 1000) out.push([t, value]);
   return out;
 };
+
+test("parse takes what is a history and starts over with anything else", () => {
+  const empty = { version: 1, at: 0, series: {} };
+  for (const text of [null, "", "hello", '{"version":1,"series":{"a":[[1,', "null", "[]", '{"series":"x"}']) assert.deepEqual(parse(text), empty, String(text));
+  assert.deepEqual(parse('{"version":1,"at":7,"series":{"a":[[5,1]],"b":null,"c":"x"}}'), { version: 1, at: 7, series: { a: [[5, 1]] } });
+});
 
 test("thin keeps every sample of the last 48 h, one an hour before that, nothing past 30 days", () => {
   const out = thin(minutes(40), NOW);

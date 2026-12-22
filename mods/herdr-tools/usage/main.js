@@ -34,7 +34,7 @@ import {
 import { LOCAL_JSON, usagebarPaths, usagebarCommand, openPanes } from "./usagebar.js";
 import { RANGES, usedPoints } from "./trend.js";
 import { trendGraph } from "./graph.js";
-import { SAMPLE_MS as HISTORY_SAMPLE_MS, SAVE_MS as HISTORY_SAVE_MS, serialize as historyText } from "./history.js";
+import { SAMPLE_MS as HISTORY_SAMPLE_MS, SAVE_MS as HISTORY_SAVE_MS, parse as readHistory, serialize as historyText } from "./history.js";
 
 const VISIBLE_MS = 15000;
 const HIDDEN_EVERY = 4; // ticks: 60 s while hidden
@@ -268,12 +268,8 @@ export default class AgentUsage extends View {
   historyPath() { return `${this.paths.configDir}/history.json`; }
 
   async loadHistory() {
-    try {
-      const text = await readTextFile(this.historyPath());
-      this.historyText = text;
-      const h = text ? JSON.parse(text) : null;
-      this.history = h && typeof h === "object" && h.series ? h : { version: 1, at: 0, series: {} };
-    } catch { this.historyText = null; this.history = { version: 1, at: 0, series: {} }; }
+    this.historyText = await readTextFile(this.historyPath()).catch(() => null);
+    this.history = readHistory(this.historyText);
   }
 
   seriesKey(family, p, tag) { return `${family}|${accountTitle(p)}|${tag}`; }
@@ -283,7 +279,7 @@ export default class AgentUsage extends View {
 
   record(report) {
     const h = this.history, now = Date.now();
-    if (!h || now - (h.at ?? 0) < HISTORY_SAMPLE_MS) return;
+    if (!h || Math.abs(now - h.at) < HISTORY_SAMPLE_MS) return; // abs: the clock may have been set back
     let added = false;
     for (const g of groupAccounts(report)) for (const p of g.members) {
       if (p.status === "stale" || p.status === "no-data") continue;
@@ -298,7 +294,7 @@ export default class AgentUsage extends View {
     if (!added) return;
     h.at = now;
     this.historyDirty = true;
-    if (now - this.historySavedAt >= HISTORY_SAVE_MS) this.saveHistory();
+    if (Math.abs(now - this.historySavedAt) >= HISTORY_SAVE_MS) this.saveHistory();
   }
 
   // Writes the history when it holds samples the file does not. The text is thinned and kept under the size
@@ -500,7 +496,7 @@ export default class AgentUsage extends View {
     const samples = this.history?.series?.[this.seriesKey(g.family, p, tag)];
     return trendGraph(u, {
       id, tags, tag, start, now,
-      points: usedPoints(samples, percentWord(this.report) === "used", start != null && start <= now ? start : null),
+      points: usedPoints(samples, percentWord(this.report) === "used", start != null && start <= now ? start : null, now),
       range: RANGES.some(([range]) => range === this.range) ? this.range : "24h",
       onPick: (picked, cx) => {
         this.graphTag = { ...this.graphTag, [id]: picked };

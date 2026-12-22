@@ -14,6 +14,13 @@ const HOUR = 3600 * 1000;
 // Tried in turn until the text fits: hours of one-a-minute detail.
 const DETAILS = [48, 24, 12, 6, 3, 1].map((h) => h * HOUR);
 
+/** The file's text as a history. What is not one starts over: no file, or a damaged one, and a series that is no list. */
+export function parse(text) {
+  let h = null;
+  try { h = JSON.parse(text); } catch { /* damaged: the next save replaces it */ }
+  return { version: 1, at: Number(h?.at) || 0, series: Object.fromEntries(Object.entries(h?.series ?? {}).filter(([, points]) => Array.isArray(points))) };
+}
+
 /** One series thinned: all of the last `detail` ms, the last sample of each hour before that, none older than `keep`. */
 export function thin(points, now, detail = DETAIL_MS, keep = KEEP_MS) {
   const kept = [], hours = new Map();

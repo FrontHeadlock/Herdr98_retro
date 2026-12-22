@@ -9,6 +9,10 @@ test("samples in % left become % used, sorted", () => {
   assert.deepEqual(p.map((x) => [x.t, x.u]), [[now - M, 70], [now, 80]]);
 });
 
+test("a sample later than now, from a clock that was ahead, is not drawn", () => {
+  assert.deepEqual(usedPoints([[now - M, 30], [now + 60 * M, 90]], true, null, now).map((x) => x.t), [now - M]);
+});
+
 test("the window start adds a 0 % point unless a sample sits on it", () => {
   assert.equal(usedPoints([[now, 23]], false, now - 48 * M).length, 2);
   assert.equal(usedPoints([[now - 48 * M + 10, 0], [now, 23]], false, now - 48 * M).length, 2);
