@@ -496,9 +496,12 @@ function herdrModule(host) {
   });
 }
 
-function kitModule() {
+function kitModule(host) {
   return synthetic("gpui-kit", ["View", "div", "svg", "image", "PathBuilder", "Background"], function () {
-    class View {}
+    // As Herdr's: a view made with props is started there and then, so nobody calls its init() a second time.
+    class View {
+      constructor(props) { if (props) this.init?.(props, host.cx); }
+    }
     this.setExport("View", View);
     this.setExport("div", chain);
     this.setExport("svg", picture);
@@ -530,7 +533,7 @@ export async function loadModule(file, host) {
   const cache = new Map();
   const stubs = new Map([
     ["herdr", herdrModule(host)],
-    ["gpui-kit", kitModule()],
+    ["gpui-kit", kitModule(host)],
     ["gpui-base", baseModule()],
   ]);
   async function linker(specifier, referencingModule) {

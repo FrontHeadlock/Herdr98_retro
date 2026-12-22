@@ -19,11 +19,10 @@ import System from "./system/main.js";
 const PARTS = { desk98: Desk98, base: Base, frame: Frame, sessions: Sessions, nav: Nav, explorer: Explorer, system: System };
 
 export default class HerdrDesk extends View {
-  init(p, cx) {
+  init(p) {
     const pr = props() ?? p ?? {};
     const P = PARTS[pr.part];
-    this.part = P ? new P(pr) : null;
-    this.part?.init?.(pr, cx);
+    this.part = P ? new P(pr) : null; // Herdr starts a View as it makes it: init() is not called here
   }
   update(p) { this.part?.update?.(p); }
   close(cx) { return this.part?.close?.(cx); }

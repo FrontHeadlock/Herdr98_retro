@@ -15,11 +15,10 @@ import Agent from "./agent/main.js";
 const PARTS = { skills: Skills, usage: Usage, git: Git, agent: Agent };
 
 export default class HerdrTools extends View {
-  init(p, cx) {
+  init(p) {
     const pr = props() ?? p ?? {};
     const P = PARTS[pr.part];
-    this.part = P ? new P(pr) : null;
-    this.part?.init?.(pr, cx);
+    this.part = P ? new P(pr) : null; // Herdr starts a View as it makes it: init() is not called here
   }
   update(p) { this.part?.update?.(p); }
   close(cx) { return this.part?.close?.(cx); }
