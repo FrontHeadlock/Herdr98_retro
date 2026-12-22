@@ -603,11 +603,11 @@ export default class SpaceDesk extends View {
           .child(part([addr]))
           .children(parts.map(part));
       };
-      const grid = max / (max <= 50 ? 10 : max <= 200 ? 50 : max / 4);
+      const grid = max <= 50 ? 10 : max <= 200 ? 50 : max / 4; // ms between two gridlines
       const net = v_flex()
         .gap(u(2))
         .child(lineChart({ series: [gwS, inS, dnS], max, h: NET_H, cols, base: SLOW, grid }))
-        .child(axis(`-${HISTORY} min`, `0-${max} ms · grid ${max / grid} ms`, "now"))
+        .child(axis(`-${HISTORY} min`, `0-${max} ms · grid ${grid} ms`, "now"))
         .child(
           h_flex()
             .gap(u(6))

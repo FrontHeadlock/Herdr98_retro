@@ -209,6 +209,16 @@ test("the probes differ by line style as well as color, in the chart and beside 
   assert.deepEqual([pieces("sys-net-router", NAVY), pieces("sys-net-inet", BLUE), pieces("sys-net-dns", OLIVE)], [1, 2, 4]);
 });
 
+test("the network chart's gridlines are as far apart as the line under it says", async () => {
+  const drawn = async (max) => {
+    host.reset(); host.installGlobals(); host.layout = layoutWith({ active: "desk" });
+    const tree = (await startWith({ ...PING, inet: { loss: 0, avg: 12, max } })).render(host.cx);
+    return [all(tree).filter((n) => n.attrs.paint?.color === "#d8d8d8").length, texts(tree).find((t) => t.includes("grid"))];
+  };
+  assert.deepEqual(await drawn(20), [2, "0-30 ms · grid 10 ms"]);
+  assert.deepEqual(await drawn(900), [3, "0-1000 ms · grid 250 ms"]);
+});
+
 // ---- what a narrow panel cuts short is whole in a tooltip
 
 test("text that a narrow panel cuts short has its whole text as a tooltip", async () => {
