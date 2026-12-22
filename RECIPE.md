@@ -11,7 +11,7 @@ Sizes are layout px at zoom 1. The desktop behind everything is `#000080`; every
 - **Title bar**, 18 px, across the whole window: a `#000080` to `#1084d0` gradient, `Herdr98_retro - <space>` in bold white, and minimize, maximize and close buttons at the right. macOS's traffic lights sit at its left.
 - **Left column**, 200 px, can be dragged wider:
   - the desktop's icons in two columns (My Computer, Recycle Bin, one folder for each space, Mines, Solitaire, Network Neighborhood), 4 parts of the height;
-  - **Sessions**, 6 parts: every space as a folder with its terminals under it on dotted tree lines, in two columns, Name and Status (80 px), and a status bar with the count.
+  - **Sessions**, 6 parts: every space as a folder with its terminals under it on dotted tree lines, in two columns, Name and Status (80 px), and a status bar with the count. A row is called what the person named its pane or tab; else what the agent in it says it is working on (the title it gives its terminal: Claude Code's is the conversation's subject); else the program. A name longer than its column ends in "..." on its one line, and the row's tip has all of it.
 - **Terminals**, the rest of the width: each pane is black inside a 3 px gray frame with an 18 px title bar (blue gradient when focused, gray otherwise) that carries its own minimize, maximize and close buttons. Panes are 8 px apart. A Markdown viewer or a Git diff window can take this place or stand beside it.
 - **Right panel**, about a fifth of the width: a 42 px head with a title bar and five Win98 tabs, and one page under it.
   - **Explorer**: Address box, Back / Terminal / Home / Refresh / Agent... buttons, a search box, and the file list.

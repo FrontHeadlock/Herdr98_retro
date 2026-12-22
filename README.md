@@ -7,7 +7,7 @@ A **macOS** layout that turns [Herdr Desktop](https://herdr.dev) (herdr-app) int
 > **macOS only.** Made and used with herdr-app 0.1.21 on macOS. The System tab reads with macOS tools and the keys use Cmd, so neither works on Windows or Linux.
 
 - **Desktop and taskbar**: icons, a Start menu, window title bars, Notepad, a Markdown viewer, the Office Assistant, Mines and Solitaire
-- **Sessions**: every space and its terminals, with what each agent is doing
+- **Sessions**: every space and its terminals, each agent's row called by the work it is on (the title it gives its terminal), with what it is doing
 - **Right panel**: Explorer, System, Skillshare, Usage and Git tabs
 - **Cmd+B**: like tmux, then one key to split, move, zoom or close
 - **New Agent**: pick agents, a folder, a Git worktree and a first message, and start them in new tabs or a new space

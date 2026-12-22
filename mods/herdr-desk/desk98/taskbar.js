@@ -16,26 +16,12 @@ import {
 import { openAgent } from "../w98.js";
 import { syncDocument } from "./document.js";
 import { showPrefix } from "./prefix.js";
-import { startItems, NOTEPAD } from "./startmenu.js";
+import { startItems, NOTEPAD, AGENTS, DOS } from "./startmenu.js";
 import * as dialogs from "./dialogs.js";
 
 const NOTES = "desk98.notepad"; // shared: "open", "min" or null
 const HALF_HOUR = 30 * 60 * 1000;
 
-// Agents the Start menu offers when installed: [command, name, icon].
-const AGENTS = [
-  ["claude", "Claude Code", "icons/claude.svg"],
-  ["codex", "Codex", "icons/codex.svg"],
-  ["pi", "Pi", "icons/pi.svg"],
-  ["opencode", "OpenCode", "icons/opencode.svg"],
-  ["amp", "Amp", "icons/amp.svg"],
-  ["gemini", "Gemini", "icons/gemini.svg"],
-  ["agent", "Cursor", "icons/cursor.svg"],
-  ["copilot", "Copilot", "icons/copilot.svg"],
-  ["grok", "Grok", "icons/grok.svg"],
-  ["kimi", "Kimi", "icons/kimi.svg"],
-  ["crush", "Crush", "icons/crush.svg"],
-];
 const GAMES = { mines: "Mines", sol: "Solitaire" };
 
 const activeSpace = () => spaces().find((s) => s.active);
@@ -230,7 +216,7 @@ export default class Taskbar {
   quickLaunch(u) {
     const agent = ([command, name, img]) => this.quick(u, command, programIcon(u, { icon: img }), name, { run: ["tab.new", { name, argv: [command] }] });
     return h_flex().flex_none().gap(u(1)).items_center().children([
-      this.quick(u, "dos", icon(u, "dos", 16), "DOS Prompt", { run: ["tab.new", { name: "DOS Prompt" }] }),
+      this.quick(u, "dos", icon(u, "dos", 16), DOS, { run: ["tab.new", { name: DOS }] }),
       ...this.installed.slice(0, 2).map(agent),
       this.quick(u, "notepad", image(NOTEPAD.img).flex_none().w(u(16)).h(u(16)), "Notepad", NOTEPAD.act),
       this.quick(u, "mines", icon(u, "mines", 16), "Mines", { app: "mines" }),

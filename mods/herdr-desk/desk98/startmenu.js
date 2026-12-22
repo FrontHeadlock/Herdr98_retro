@@ -4,6 +4,24 @@ import { layout, layouts, spaces } from "herdr";
 import { userName } from "../base/kit.js";
 import { newSpace } from "./dialogs.js";
 
+// Agents the Start menu offers when installed: [command, name, icon].
+export const AGENTS = [
+  ["claude", "Claude Code", "icons/claude.svg"],
+  ["codex", "Codex", "icons/codex.svg"],
+  ["pi", "Pi", "icons/pi.svg"],
+  ["opencode", "OpenCode", "icons/opencode.svg"],
+  ["amp", "Amp", "icons/amp.svg"],
+  ["gemini", "Gemini", "icons/gemini.svg"],
+  ["agent", "Cursor", "icons/cursor.svg"],
+  ["copilot", "Copilot", "icons/copilot.svg"],
+  ["grok", "Grok", "icons/grok.svg"],
+  ["kimi", "Kimi", "icons/kimi.svg"],
+  ["crush", "Crush", "icons/crush.svg"],
+];
+export const DOS = "DOS Prompt";
+/** The names the Start menu, the taskbar and the New Agent dialog give the tabs they open, not the person. */
+export const TAB_NAMES = [DOS, ...AGENTS.map(([, name]) => name)];
+
 export const NOTEPAD = { label: "Notepad", img: "mods/herdr-desk/desk98/paper.svg", act: { shared: ["desk98.notepad", "open"] } };
 
 const run = (label, icon, command, args = {}) => ({ label, icon, act: { run: [command, args] } });
@@ -25,7 +43,7 @@ export function startItems(agents) {
     folder("Accessories", "programs", accessories),
     folder("Agents", "programs", agents.map(([command, name, img]) => ({ label: name, img, act: { run: ["tab.new", { name, argv: [command] }] } }))),
     run("New Agent...", "dos", "herdr-desk.new_agent"),
-    run("DOS Prompt", "dos", "tab.new", { name: "DOS Prompt" }),
+    run(DOS, "dos", "tab.new", { name: DOS }),
     { label: "New Space...", icon: "folder", act: { dialog: newSpace() } },
   ];
   const settings = [

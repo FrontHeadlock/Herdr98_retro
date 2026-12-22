@@ -1,12 +1,15 @@
 // Sessions: every space as a folder, and under it one row per pane that has a real terminal (mods such as the
-// Viewer or Notepad never show here). agents() and terminals() are matched by terminal address. A row shows the
-// tab's own name when someone named it, else the program's; Claude Code and Codex get their brand icons, others DOS.
-// Click a row to show that terminal.
+// Viewer or Notepad never show here). agents() and terminals() are matched by terminal address. A row is called
+// what the person named its pane or tab, else what the agent in it says it is working on (name.js), else the
+// program; Claude Code and Codex get their brand icons, others DOS. A name longer than its column ends in "...",
+// and the row's tip has all of it. Click a row to show that terminal.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { spaces, panes, agents, terminals, run } from "herdr";
 import { C, unit, root, bevel, statusBar, titleBar, brand, win98Icon } from "../w98.js";
+import { TAB_NAMES } from "../desk98/startmenu.js";
+import { rowName } from "./name.js";
 
 // [word, fill, icon] of each state. The states that matter are a filled tag (white bold words on the state's
 // color), so a glance down the column tells working from finished from waiting; the quiet ones are an icon and gray
@@ -63,7 +66,7 @@ export default class Sessions extends View {
       space,
       rows: space.tabs.flatMap((tab) => all.filter((p) => p.tab === tab.id).map((pane) => ({
         space, tab, pane,
-        name: pane.name || (tab.named && tab.name) || pane.program?.name || pane.title || "Terminal",
+        ...rowName(pane, tab, TAB_NAMES),
         state: stateOf(pane, agentAt.get(pane.terminal), terminalAt.get(pane.terminal)),
       }))),
     }));
@@ -84,20 +87,23 @@ export default class Sessions extends View {
       .child(div().flex_1().min_w(0).truncate().when(space.active, (el) => el.font_weight(700)).child(`${spaceName(space)} (${count})`));
   }
 
-  row(u, { space, tab, pane, name, state }, last) {
+  row(u, { space, tab, pane, name, task, state }, last) {
     const selected = space.active && tab.active && pane.focused;
+    // The tip has the whole name, and whose work it is when the name is the work.
+    const who = task && pane.program?.name ? ` - ${pane.program.name}` : "";
     const go = () => {
       run("space.select", { id: space.id });
       run("tab.select", { id: tab.id });
       run("pane.focus", { pane: pane.pane });
     };
     return h_flex().id(`ses-${pane.pane}`).h(u(18)).items_center()
-      .tooltip(`${name} - ${STATE[state][0]} - ${space.name} \\ ${tab.name}${pane.cwd ? ` (${pane.cwd})` : ""}`)
+      .tooltip(`${name}${who} - ${STATE[state][0]} - ${space.name} \\ ${tab.name}${pane.cwd ? ` (${pane.cwd})` : ""}`)
       .on_click(go)
       .child(this.treeLines(u, last))
       .child(h_flex().flex_1().min_w(0).h(u(16)).gap(u(3)).items_center()
         .child(programIcon(u, pane.program))
-        .child(div().flex_none().max_w_full().truncate().px(u(2)).bg(selected ? C.navy : "#00000000").text_color(selected ? C.white : C.text).child(name)))
+        // The name in a box of the room left beside the icon: cut there, it ends in "..." on its one line.
+        .child(h_flex().flex_1().min_w(0).child(div().flex_none().max_w_full().truncate().px(u(2)).bg(selected ? C.navy : "#00000000").text_color(selected ? C.white : C.text).child(name))))
       .child(this.tag(u, state));
   }
 
