@@ -4,7 +4,7 @@ import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Host, loadDefault, flush } from "../../../tools/test-support/host-harness.js";
+import { Host, loadDefault, flush, node } from "../../../tools/test-support/host-harness.js";
 import { deskLayout } from "../../../tools/test-support/render-all.js";
 
 const KEYS = JSON.parse(readFileSync(new URL("../../../keys.json", import.meta.url), "utf8"))["layout:Herdr98_retro"];
@@ -37,7 +37,15 @@ test("Ctrl+Esc opens the Start menu, and closes it again", async () => {
   assert.equal(host.shared.get("win98.start") ?? null, null);
 });
 
-test("Ctrl+Shift+Esc opens Close Program", async () => {
+test("Ctrl+Shift+Esc opens Close Program, where Enter ends nothing: End Task does, on a click", async () => {
+  host.terminals = () => [{ address: "t7", name: "claude", state: "running", status: "working", program: { name: "Claude Code" } }];
   await press("ctrl-shift-escape");
-  assert.equal(host.overlays.at(-1).props.kind, "taskman");
+  host.props = host.overlays.at(-1).props;
+  assert.equal(host.props.kind, "taskman");
+  const view = new Desk();
+  view.init(host.props, host.cx);
+  view.part.role.key({ key: "enter", modifiers: {} }, host.cx);
+  assert.deepEqual([host.runs, host.closedOverlays.length], [[], 1]);
+  node(view.render(host.cx), "dlg-end~btn").attrs.on_click({}, host.cx);
+  assert.deepEqual(host.runs, [{ name: "terminal.kill", args: { terminal: "t7" } }]);
 });

@@ -210,8 +210,6 @@ export default class Dialog {
         this.close();
         run("layout.switch", { name: "main" });
         return;
-      case "taskman":
-        return this.endTask();
       default:
         this.close();
     }
@@ -530,12 +528,13 @@ export default class Dialog {
       )
       .child(
         this.buttons(u, [
-          this.btn(u, "end", "&End Task", () => this.endTask(), { default: true }),
+          this.btn(u, "end", "&End Task", () => this.endTask()),
           this.btn(u, "sd", "Sh&ut Down", () => {
             this.close();
             openDialog("shutdown", {});
           }),
-          this.btn(u, "cancel", "Cancel", () => this.close()),
+          // Enter is this one: End Task ends a terminal, and what works in it, without asking.
+          this.btn(u, "cancel", "Cancel", () => this.close(), { default: true }),
         ]),
       );
   }
