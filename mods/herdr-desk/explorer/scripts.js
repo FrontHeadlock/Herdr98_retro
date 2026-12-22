@@ -6,13 +6,16 @@
  *   Files    q "": the folder's entries, at most 500. q a file: its first 250 lines, at most 24,000 bytes
  *   Folder   the names under the folder that contain q, at most 150 of them and 7 seconds
  *   Project  the lines of its files that contain q, within the same limits
+ * nfc: macOS may spell a Hangul name taken apart into its letters, while what is typed comes in whole syllables.
+ * Names are compared and shown in one spelling; a path stays as the disk has it.
  */
-export const LIST = String.raw`import os,sys,json,time
+export const LIST = String.raw`import os,sys,json,time,unicodedata
 from pathlib import Path
 mode,base,q=sys.argv[1:]
 root=Path(base).expanduser().resolve(strict=True)
 out=[]
-def add(label,path='',kind=''):out.append([label,path,kind])
+def nfc(s):return unicodedata.normalize('NFC',s)
+def add(label,path='',kind=''):out.append([nfc(label),path,kind])
 SKIP={'.git','node_modules','.venv','__pycache__','.cache'}
 HOME=Path.home().resolve()
 if mode=='Files' and q:
@@ -29,13 +32,13 @@ elif mode=='Files':
  items=[]
  for e in os.scandir(root):
   if e.is_symlink() or e.name=='.git': continue
-  items.append((not e.is_dir(),e.name.lower(),e.name,e.path,e.is_dir()))
+  items.append((not e.is_dir(),nfc(e.name).lower(),e.name,e.path,e.is_dir()))
  items.sort()
  for _,_,name,path,d in items[:500]: add(('▸ '+name) if d else name,path,'dir' if d else 'file')
  if len(items)>500: add('... %d more not shown'%(len(items)-500))
 else:
  if str(root) in ('/','/Volumes','/Users','/System'): raise SystemExit('Pick a narrower folder to search.')
- needle=q.lower(); start=time.time(); hits=0; rel_match='/' in q
+ needle=nfc(q).lower(); start=time.time(); hits=0; rel_match='/' in q
  for d,dirs,files in os.walk(root):
   p=Path(d)
   dirs[:]=sorted(x for x in dirs if x not in SKIP and not os.path.islink(os.path.join(d,x)) and not (root==HOME and p==HOME and x.startswith('.')))
@@ -43,7 +46,7 @@ else:
   if mode=='Folder':
    for name in dirs+sorted(files):
     full=p/name; rel=str(full.relative_to(root))
-    if needle in (rel if rel_match else name).lower():
+    if needle in nfc(rel if rel_match else name).lower():
      isd=full.is_dir(); add(('▸ '+rel) if isd else rel,str(full),'dir' if isd else 'file'); hits+=1
      if hits>=150: break
   else:
@@ -55,7 +58,7 @@ else:
       if b'\0' in fh.read(4096): continue
      with full.open('r',encoding='utf-8',errors='replace') as fh:
       for i,l in enumerate(fh,1):
-       if needle in l.lower():
+       if needle in nfc(l).lower():
         add('%s:%d: %s'%(full.relative_to(root),i,l.strip()[:200]),str(full),'file'); hits+=1
         if hits>=150: break
     except OSError: continue
@@ -69,12 +72,13 @@ print(json.dumps(out))`;
  * follows the last "/" (case ignored; dot folders only when that starts with "."); up the folders that hold dir,
  * outermost first.
  */
-export const FOLDERS = String.raw`import os,sys,json
+export const FOLDERS = String.raw`import os,sys,json,unicodedata
+def key(s):return unicodedata.normalize('NFC',s).lower()
 t,base=sys.argv[1:]
 p=os.path.expanduser(t) if t.startswith('~') else (t if t.startswith('/') else os.path.join(base,t))
 d,pre=(p,'') if (not t or t.endswith('/')) else os.path.split(p)
 d=os.path.realpath(d or '/')
-try: names=sorted([n for n in os.listdir(d) if n.lower().startswith(pre.lower()) and (pre.startswith('.') or not n.startswith('.')) and os.path.isdir(os.path.join(d,n))],key=str.lower)[:80]
+try: names=sorted([n for n in os.listdir(d) if key(n).startswith(key(pre)) and (pre.startswith('.') or not n.startswith('.')) and os.path.isdir(os.path.join(d,n))],key=key)[:80]
 except Exception: names=[]
 up=[]; x=d
 while True:

@@ -10,7 +10,7 @@ import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, spaces, panes, agents, run, shared, setShared, nextCommand, exec, settings, openOverlay, closeOverlay } from "herdr";
 import {
-  C, BADGE, unit, root, bevel, button, etch, grip, icon, programIcon, sfx, apps, setApp, label, own,
+  C, BADGE, DAYS, MONTHS, unit, root, bevel, button, etch, grip, icon, programIcon, sfx, apps, setApp, label, own,
   fitLayout, openMenu, openDialog, dither, perform,
 } from "../base/kit.js";
 import { openAgent } from "../w98.js";
@@ -47,7 +47,7 @@ function programOf(tab) {
 }
 
 const clock = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() >= 12 ? "PM" : "AM"}`;
-const longDate = (d) => d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+const longDate = (d) => `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 
 /** Seconds since the Herdr app started (exec's parent), or null where ps can't say. */
 async function appAge() {

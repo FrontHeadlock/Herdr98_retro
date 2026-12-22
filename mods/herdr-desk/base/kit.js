@@ -193,6 +193,12 @@ export function dither(u) {
   return window.paint_path(RECT(), Background.checkerboard(C.hi, Math.max(1, u(1) * zoom()))).absolute().top(0).left(0).size_full();
 }
 
+// ---- dates
+
+// Herdr's JavaScript (QuickJS) has no Intl: toLocaleDateString takes no options there and gives "12/22/2026".
+export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 // ---- icons
 
 /** A pixel-art icon: 32 px art (name.svg) for big sizes, 16 px (name-sm.svg), 9 px badges (name-xs.svg). */

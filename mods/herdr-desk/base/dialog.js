@@ -18,7 +18,7 @@ import {
   props, closeOverlay, run, shared, setShared, terminals, spaces, agents, updates, hc, layout, openOverlay, settings,
 } from "herdr";
 import {
-  C, ASSETS, DOS, unit, root, win, bevel, button, field, well, label, icon, programIcon, sfx, perform, etch,
+  C, ASSETS, MONTHS, DOS, unit, root, win, bevel, button, field, well, label, icon, programIcon, sfx, perform, etch,
   scale, gradient, openDialog, userName,
 } from "./kit.js";
 
@@ -684,7 +684,7 @@ export default class Dialog {
           ),
         ),
       );
-    const month = d.toLocaleDateString("en-US", { month: "long" });
+    const month = MONTHS[d.getMonth()];
     const time = d.toLocaleTimeString("en-US");
     const offset = -d.getTimezoneOffset();
     const offsetHours = String(Math.floor(Math.abs(offset) / 60)).padStart(2, "0");

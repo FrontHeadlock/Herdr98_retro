@@ -66,6 +66,15 @@ const card = (u, body) => bevel(u, "etched", body, { pad: [4, 6], bg: C.face });
 const SPEND_EVERY_MS = 5 * 60 * 1000;
 const spendScript = () => `${home()}/.claude/spend/spend.py`;
 
+// The quota window each account's graph shows, by account. What cannot be read starts over.
+function savedTags() {
+  try {
+    return JSON.parse(localStorage.getItem("graphTag")) ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export default class AgentUsage extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
@@ -80,7 +89,7 @@ export default class AgentUsage extends View {
     this.paths = usagebarPaths(home(), null).paths;
     this.configNote = ""; // what local.json held that was not taken
     this.range = localStorage.getItem("range") ?? "6h";
-    this.graphTag = JSON.parse(localStorage.getItem("graphTag") ?? "{}");
+    this.graphTag = savedTags();
     this.history = null; this.spend = null; this.spendAt = 0; this.spendBusy = false;
     // historyDirty: samples the file does not hold yet; historySavedAt: when it was last written.
     this.historyDirty = false; this.historySavedAt = 0; this.historySaving = null;
@@ -117,7 +126,8 @@ export default class AgentUsage extends View {
         const r = await exec(...usagebarCommand(this.paths, ["collect", "--format", "v1", ...(wantAll ? ["--all"] : []), "--panes", panesArg]));
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `usagebar exited ${r.code}`);
         const report = JSON.parse(r.stdout);
-        if (report.version !== 1) throw new Error(`unsupported usagebar report version ${report.version}`);
+        if (report?.version !== 1) throw new Error(`unsupported usagebar report version ${report?.version}`);
+        if (!Array.isArray(report.providers ?? [])) throw new Error("usagebar's report has no list of providers");
         if (stale()) return;
         this.report = report; this.error = null; this.missing = null; this.updatedAt = Date.now();
         this.watch(report, cx);

@@ -13,8 +13,12 @@
 // its unprefixed name. layout.select, layout.show, and layout.hide update
 // the raw layout tree.
 import vm from "node:vm";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const REPO = fileURLToPath(new URL("../..", import.meta.url));
 
 export const HOME = "/home/user-1";
 const APP_HOME = "/herdr-app";
@@ -25,6 +29,8 @@ export const LOCAL_JSON = `${APP_HOME}/mods/herdr-tools/usage/local.json`;
 
 const ORIGINALS = {
   now: Date.now,
+  toLocaleDateString: Date.prototype.toLocaleDateString,
+  toLocaleTimeString: Date.prototype.toLocaleTimeString,
   localStorage: Object.prototype.hasOwnProperty.call(globalThis, "localStorage")
     ? globalThis.localStorage
     : undefined,
@@ -99,6 +105,17 @@ function chain() {
   });
   return proxy;
 }
+
+// image(path) and svg(path): Herdr draws nothing for a file that is not there. Here it is an error.
+function picture(path) {
+  if (String(path).startsWith("mods/") && !existsSync(join(REPO, path))) throw new Error(`there is no picture ${path}`);
+  return chain();
+}
+
+// Herdr's JavaScript is QuickJS, which has no Intl: a date's own formats take no options there.
+const two = (n) => String(n).padStart(2, "0");
+function quickjsDate() { return `${two(this.getMonth() + 1)}/${two(this.getDate())}/${this.getFullYear()}`; }
+function quickjsTime() { return `${two(this.getHours() % 12 || 12)}:${two(this.getMinutes())}:${two(this.getSeconds())} ${this.getHours() < 12 ? "AM" : "PM"}`; }
 
 // A class used only through its static builders (PathBuilder.stroke(), Input.new(), TextView.markdown()): each
 // gives an element. Strings passed in (a markdown text) become its text, so a test can read them; attrs.builder
@@ -234,6 +251,8 @@ export class Host {
 
   installGlobals() {
     Date.now = () => this.now;
+    Date.prototype.toLocaleDateString = quickjsDate;
+    Date.prototype.toLocaleTimeString = quickjsTime;
     globalThis.localStorage = this.storage;
     // gpui's window: what the mods paint paths on and ask the size of.
     globalThis.window = { paint_path: painted, viewport_size: () => ({ width: 1440, height: 900 }) };
@@ -241,6 +260,8 @@ export class Host {
 
   restoreGlobals() {
     Date.now = ORIGINALS.now;
+    Date.prototype.toLocaleDateString = ORIGINALS.toLocaleDateString;
+    Date.prototype.toLocaleTimeString = ORIGINALS.toLocaleTimeString;
     if (ORIGINALS.hadLocalStorage) globalThis.localStorage = ORIGINALS.localStorage;
     else delete globalThis.localStorage;
     delete globalThis.window;
@@ -455,8 +476,8 @@ function kitModule() {
     class View {}
     this.setExport("View", View);
     this.setExport("div", chain);
-    this.setExport("svg", chain);
-    this.setExport("image", chain);
+    this.setExport("svg", picture);
+    this.setExport("image", picture);
     this.setExport("PathBuilder", builders());
     this.setExport("Background", builders());
   });

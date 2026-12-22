@@ -85,7 +85,7 @@ export default class Explorer extends View {
         const r = await exec(PYTHON, ["-I", "-c", FOLDERS, browse ? s.dir + "/" : typed, s.dir], { on: s.on, timeout: 8000 });
         if (n !== s.dropSeq) return;
         const { dir, dirs, up } = JSON.parse(r.stdout);
-        const row = (path, indent) => ({ path, label: baseName(path), indent, icon: "folder" });
+        const row = (path, indent) => ({ path, label: baseName(path).normalize("NFC"), indent, icon: "folder" });
         const items = browse
           ? [...up.map(row), { ...row(dir, up.length), icon: "folder-open", here: true }, ...dirs.map((path) => row(path, up.length + 1))]
           : dirs.map((path) => row(path, 0));
@@ -181,7 +181,9 @@ export default class Explorer extends View {
         const r = await exec(PYTHON, ["-I", "-c", LIST, ...args], { on: s.on, timeout: 13000 });
         if (n !== s.seq) return;
         if (r.code) throw Error(noPython(r.stderr) ? r.stderr : r.stderr.trim().split("\n").pop());
-        s.rows = JSON.parse(r.stdout);
+        const rows = JSON.parse(r.stdout);
+        if (!Array.isArray(rows)) throw Error("The list could not be read.");
+        s.rows = rows;
         s.note = "No matches";
       } catch (e) {
         if (n === s.seq) {
