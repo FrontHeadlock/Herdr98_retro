@@ -9,48 +9,54 @@
 // cache and the app, a minute apart) make the line go up and down, and each climb back is not new use. A reset
 // is the window's start, or a fall to under half of that highest %.
 
+import { DETAIL_MS } from "./history.js";
+
 const MIN = 60000;
 export const RANGES = [["1h", 60 * MIN], ["6h", 360 * MIN], ["24h", 1440 * MIN], ["7d", 7 * 1440 * MIN], ["30d", 30 * 1440 * MIN]];
 // Slots per range: 1 min, 5 min, 15 min, 2 h, 12 h.
 export const SLOTS = { "1h": 60, "6h": 72, "24h": 96, "7d": 84, "30d": 60 };
 // Two samples further apart than this did not see what happened between them (sampling is once a minute,
-// five in older history).
+// five in older history). Past DETAIL_MS the history keeps one sample an hour: two of those are up to 2 h apart.
 export const GAP = 12 * MIN;
+const unseen = (a, b, now) => b.t - a.t > (now - b.t > DETAIL_MS ? 120 * MIN : GAP);
+/** The line's points stand at least this far apart, in parts of its width: about a pixel. */
+const STEP = 0.003;
 
 export const spanOf = (range) => (RANGES.find(([k]) => k === range) ?? RANGES[2])[1];
 export const slotLabel = (range) => ({ "1h": "1 min", "6h": "5 min", "24h": "15 min", "7d": "2 h", "30d": "12 h" })[range] ?? "slot";
 
-/** The samples up to now as % used, sorted, with the current window's start added at 0 % when it is known. */
+/**
+ * The samples up to now, in order: { t, u (% used), d (the % used it adds: how far it goes above the highest % since
+ * the last reset) }, with the current window's start added at 0 % when it is known.
+ */
 export function usedPoints(samples, used, windowStart, now = Infinity) {
-  const pts = (samples ?? []).filter((s) => Array.isArray(s) && s[0] <= now && Number.isFinite(s[0]) && Number.isFinite(s[1]))
-    .map(([t, v]) => ({ t, u: used ? v : 100 - v })).sort((a, b) => a.t - b.t);
-  if (Number.isFinite(windowStart) && !pts.some((p) => Math.abs(p.t - windowStart) < MIN)) {
-    pts.push({ t: windowStart, u: 0, start: true });
-    pts.sort((a, b) => a.t - b.t);
+  const pts = [];
+  let sorted = true, near = !Number.isFinite(windowStart);
+  for (const s of samples ?? []) {
+    if (!Array.isArray(s) || !(s[0] <= now) || !Number.isFinite(s[0]) || !Number.isFinite(s[1])) continue;
+    if (pts.length && s[0] < pts[pts.length - 1].t) sorted = false;
+    if (Math.abs(s[0] - windowStart) < MIN) near = true;
+    pts.push({ t: s[0], u: used ? s[1] : 100 - s[1], d: 0 });
+  }
+  if (!near) {
+    if (pts.length && windowStart < pts[pts.length - 1].t) sorted = false;
+    pts.push({ t: windowStart, u: 0, d: 0, start: true });
+  }
+  if (!sorted) pts.sort((a, b) => a.t - b.t);
+  let high = pts[0]?.u ?? 0;
+  for (const p of pts) {
+    if (p.start || p.u < high / 2) high = p.u;
+    else if (p.u > high) { p.d = p.u - high; high = p.u; }
   }
   return pts;
 }
 
-/** For each sample after the first, the % used it adds: how far it goes above the highest % since the last reset. */
-export function rises(pts) {
-  const out = [0];
-  let high = pts[0]?.u ?? 0;
-  for (let i = 1; i < pts.length; i++) {
-    const b = pts[i];
-    if (b.start || b.u < high / 2) { out.push(0); high = b.u; continue; }
-    out.push(Math.max(0, b.u - high));
-    high = Math.max(high, b.u);
-  }
-  return out;
-}
-
 /** % used between t0 and t1: the rises between samples, a pair that crosses an edge counted pro rata. */
 export function usedBetween(pts, t0, t1) {
-  const r = rises(pts);
   let sum = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], d = r[i];
-    if (d <= 0 || b.t <= t0 || a.t >= t1 || b.t === a.t) continue;
+  for (let i = pts.length - 1; i > 0 && pts[i].t > t0; i--) {
+    const a = pts[i - 1], b = pts[i], d = b.d;
+    if (d <= 0 || a.t >= t1 || b.t === a.t) continue;
     const lo = Math.max(a.t, t0), hi = Math.min(b.t, t1);
     sum += d * (hi - lo) / (b.t - a.t);
   }
@@ -58,47 +64,62 @@ export function usedBetween(pts, t0, t1) {
 }
 
 /**
- * The range cut into n slots: for each, `used` (% used in it), `est` (true when part of it comes from a gap
+ * The range up to now, the last there is in `pts`, cut into n slots: for each, `used` (% used in it), `est` (true when part of it comes from a gap
  * that nothing recorded) and `seen` (a sample or a short step between samples falls in it).
  */
 export function slots(pts, now, span, n) {
   const from = now - span, w = span / n;
   const out = Array.from({ length: n }, () => ({ used: 0, est: false, seen: false }));
-  const at = (t) => Math.min(n - 1, Math.max(0, Math.floor((t - from) / w)));
-  for (const p of pts) if (p.t >= from && p.t <= now && !p.start) out[at(p.t)].seen = true;
-  const r = rises(pts);
-  for (let i = 1; i < pts.length; i++) {
+  for (let i = 0, first = 0, last = 0; i < pts.length; i++, first = last) { // the slots of the point before and of this one
     const a = pts[i - 1], b = pts[i];
-    if (b.t <= from || a.t >= now) continue;
-    const gap = b.t - a.t, d = r[i];
-    if (gap <= GAP) {
-      out[at(b.t)].used += d * (Math.min(b.t, now) - Math.max(a.t, from)) / (gap || 1);
-      for (let k = at(Math.max(a.t, from)); k <= at(Math.min(b.t, now)); k++) out[k].seen = true;
-      continue;
-    }
-    // A long gap: spread the rise evenly over it, and say so.
-    if (d <= 0) continue;
-    for (let k = at(Math.max(a.t, from)); k <= at(Math.min(b.t, now)); k++) {
-      const lo = Math.max(a.t, from + k * w), hi = Math.min(b.t, from + (k + 1) * w);
-      if (hi <= lo) continue;
-      out[k].used += d * (hi - lo) / gap;
-      out[k].est = true;
+    if (b.t < from) continue;
+    last = Math.min(n - 1, Math.floor((b.t - from) / w));
+    if (!b.start) out[last].seen = true;
+    if (!a) continue;
+    const gap = b.t - a.t;
+    if (!unseen(a, b, now)) {
+      out[last].used += b.d * (b.t - Math.max(a.t, from)) / (gap || 1);
+      for (let k = first; k <= last; k++) out[k].seen = true;
+    } else if (b.d > 0) {
+      // A long gap: spread the rise evenly over it, and say so.
+      for (let k = first; k <= last; k++) {
+        const lo = Math.max(a.t, from + k * w), hi = Math.min(b.t, from + (k + 1) * w);
+        if (hi <= lo) continue;
+        out[k].used += b.d * (hi - lo) / gap;
+        out[k].est = true;
+      }
     }
   }
   return out;
 }
 
-/** The line: points inside the range (with the one before it, clipped to its edge); `gap` marks a step over a long gap. */
+/**
+ * The line: points inside the range (with the one before it, clipped to its edge); `gap` marks a step over a long gap.
+ * Points closer than STEP are left out, but for the two ends of a gap or a fall (a reset) and the last one.
+ */
 export function line(pts, now, span) {
   const from = now - span, out = [];
   for (let i = 0; i < pts.length; i++) {
-    const p = pts[i], prev = pts[i - 1];
-    if (p.t < from) continue;
+    const p = pts[i], prev = pts[i - 1], next = pts[i + 1], x = (p.t - from) / span;
+    if (x < 0) continue;
     if (!out.length && prev) {
       const u = prev.u + (p.u - prev.u) * (from - prev.t) / (p.t - prev.t || 1);
       out.push({ x: 0, u: p.u >= prev.u ? u : prev.u, gap: false });
     }
-    out.push({ x: (p.t - from) / span, u: p.u, gap: Boolean(prev) && p.t - prev.t > GAP });
+    const gap = Boolean(prev) && unseen(prev, p, now);
+    if (gap || !out.length || !next || x - out[out.length - 1].x >= STEP || p.u < prev?.u || next.u < p.u || unseen(p, next, now)) out.push({ x, u: p.u, gap });
   }
   return out;
+}
+
+/**
+ * All a graph shows of one window's samples over a range: { from, span, cells: slots(), drawn: line(), and the % used
+ * in the last hour, in the range and since `start` (when the window began, null: not known) }.
+ */
+export function trend(samples, used, start, range, now) {
+  const points = usedPoints(samples, used, start, now), span = spanOf(range), from = now - span;
+  return {
+    from, span, cells: slots(points, now, span, SLOTS[range]), drawn: line(points, now, span),
+    hour: usedBetween(points, now - 60 * MIN, now), whole: usedBetween(points, from, now), window: start === null ? null : usedBetween(points, start, now),
+  };
 }

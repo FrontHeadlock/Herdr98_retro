@@ -109,6 +109,15 @@ test("the history of a folder set in local.json is read before the first sample 
   assert.deepEqual(JSON.parse(saves()[0].text).series["codex|Codex|5h"].map(([, v]) => v), [80, 50]);
 });
 
+test("a trend is worked out once a minute, not each time the panel is drawn: a month of samples takes 40 ms", async () => {
+  const view = await start(), shown = () => { view.render(host.cx); return view.trends.get("codex|Codex").shown; };
+  const first = shown();
+  await host.advance(VISIBLE_MS);
+  assert.equal(shown(), first);
+  await run(60 * 1000);
+  assert.notEqual(shown(), first);
+});
+
 // ---- the trend's estimated bars are told apart without color
 
 const all = (tree, out = []) => {

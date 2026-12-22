@@ -4,10 +4,10 @@
 import { div, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { C, bevel, button, canPaint, chartX, chartY, hatch, layer } from "../w98.js";
-import { SLOTS, line, slotLabel, slots, spanOf, usedBetween } from "./trend.js";
+import { slotLabel } from "./trend.js";
 import { clock } from "./model.js";
 
-const LINE_H = 50, BARS_H = 30, HOUR = 3600 * 1000;
+const LINE_H = 50, BARS_H = 30;
 // Bars across a gap nothing recorded, slots without a record, and the grid.
 const ESTIMATED = "#9c9cd8", NO_RECORD = "#e4e4e4", GRID = "#d8d8d8";
 
@@ -31,12 +31,11 @@ function paintLine(u, box, points) {
 }
 
 /**
- * o: { id, tags: the account's windows, tag: the one shown, onPick(tag), points: trend.js usedPoints(), start: when
- * the window began (ms) or null, range: "1h" ... "30d", now }.
+ * o: { id, tags: the account's windows, tag: the one shown, onPick(tag), shown: trend.js trend(), start: when the
+ * window began (ms) or null, range: "1h" ... "30d" }.
  */
-export function trendGraph(u, { id, tags, tag, onPick, points, start, range, now }) {
-  const span = spanOf(range), from = now - span, cells = slots(points, now, span, SLOTS[range]), drawn = line(points, now, span);
-  const startShown = start != null && start > from;
+export function trendGraph(u, { id, tags, tag, onPick, shown, start, range }) {
+  const { from, span, cells, drawn } = shown, startShown = start !== null && start > from;
   const peak = Math.max(0, ...cells.map((c) => c.used)), top = [2, 5, 10, 20, 50, 100].find((s) => s >= peak) ?? 100;
 
   const picker = h_flex().gap(u(3)).items_center()
@@ -63,9 +62,9 @@ export function trendGraph(u, { id, tags, tag, onPick, points, start, range, now
     [square().bg(C.navy), "recorded"], [estimated(u, square()), "estimated"], [square().bg(NO_RECORD), "no record"],
   ].map(([mark, what]) => h_flex().gap(u(3)).items_center().child(mark).child(div().child(what))));
 
-  const totals = [`Used: last 1h ${percent(usedBetween(points, now - HOUR, now))}`];
-  if (range !== "1h") totals.push(`${range} ${percent(usedBetween(points, from, now))}`);
-  if (start != null && start <= now) totals.push(`this window ${percent(usedBetween(points, start, now))}`);
+  const totals = [`Used: last 1h ${percent(shown.hour)}`];
+  if (range !== "1h") totals.push(`${range} ${percent(shown.whole)}`);
+  if (start !== null) totals.push(`this window ${percent(shown.window)}`);
 
   const sunken = (content) => bevel(u, "field", content, { pad: [2, 2], bg: C.white });
   return v_flex().gap(u(2)).pt(u(3))
@@ -75,5 +74,5 @@ export function trendGraph(u, { id, tags, tag, onPick, points, start, range, now
     .child(sunken(bars))
     .child(axis(`per ${slotLabel(range)}`, `top ${top}%`, `max ${percent(peak)}`))
     .child(legend)
-    .child(div().child(points.length ? totals.join(" · ") : "No history yet"));
+    .child(div().child(drawn.length ? totals.join(" · ") : "No history yet"));
 }

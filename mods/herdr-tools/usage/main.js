@@ -32,7 +32,7 @@ import {
   lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, missingUsagebar, refusedText,
 } from "./model.js";
 import { LOCAL_JSON, usagebarPaths, usagebarCommand, openPanes } from "./usagebar.js";
-import { RANGES, usedPoints } from "./trend.js";
+import { RANGES, trend } from "./trend.js";
 import { trendGraph } from "./graph.js";
 import { SAMPLE_MS as HISTORY_SAMPLE_MS, SAVE_MS as HISTORY_SAVE_MS, parse as readHistory, serialize as historyText } from "./history.js";
 
@@ -90,6 +90,7 @@ export default class AgentUsage extends View {
     this.configNote = ""; // what local.json held that was not taken
     this.range = localStorage.getItem("range") ?? "6h";
     this.graphTag = savedTags();
+    this.trends = new Map(); // account -> what its graph shows, and what that was worked out from
     this.history = null; this.spend = null; this.spendAt = 0; this.spendBusy = false;
     // historyDirty: samples the file does not hold yet; historySavedAt: when it was last written.
     this.historyDirty = false; this.historySavedAt = 0; this.historySaving = null;
@@ -492,12 +493,15 @@ export default class AgentUsage extends View {
   graph(u, g, p, rows, now) {
     const id = `${g.family}|${accountTitle(p)}`, tags = rows.map((r) => this.seriesTag(r));
     const index = Math.max(0, tags.indexOf(this.graphTag[id])), tag = tags[index], { resetsAt, windowMinutes } = rows[index].window;
-    const start = Number.isFinite(resetsAt) && Number.isFinite(windowMinutes) ? (resetsAt - windowMinutes * 60) * 1000 : null;
-    const samples = this.history?.series?.[this.seriesKey(g.family, p, tag)];
+    const began = Number.isFinite(resetsAt) && Number.isFinite(windowMinutes) ? (resetsAt - windowMinutes * 60) * 1000 : Infinity, start = began <= now ? began : null;
+    const samples = this.history?.series?.[this.seriesKey(g.family, p, tag)], used = percentWord(this.report) === "used";
+    const range = RANGES.some(([name]) => name === this.range) ? this.range : "24h";
+    // Worked out once a minute, or when a sample, the window or the range is another: over a month of samples that takes
+    // longer than the drawing, and the panel is drawn twice every 15 s.
+    const stamp = JSON.stringify([tag, start, used, range, samples?.length, Math.floor(now / 60_000)]);
+    if (this.trends.get(id)?.stamp !== stamp) this.trends.set(id, { stamp, shown: trend(samples, used, start, range, now) });
     return trendGraph(u, {
-      id, tags, tag, start, now,
-      points: usedPoints(samples, percentWord(this.report) === "used", start != null && start <= now ? start : null, now),
-      range: RANGES.some(([range]) => range === this.range) ? this.range : "24h",
+      id, tags, tag, start, range, shown: this.trends.get(id).shown,
       onPick: (picked, cx) => {
         this.graphTag = { ...this.graphTag, [id]: picked };
         localStorage.setItem("graphTag", JSON.stringify(this.graphTag));
