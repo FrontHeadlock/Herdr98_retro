@@ -6,8 +6,8 @@
 // When (measure.js, due): the quick readings every 15 s while the System tab is in view, else only the
 // temperature once a minute; the network probes once a minute for as long as the layout runs, whatever tab is
 // shown, so no graph has holes.
-// The probes are all that leaves the Mac, and the Network box has a button that turns them off (kept in the mod's
-// localStorage as net = "off"): then no ping or DNS query is sent and the box says so.
+// The probes are all that leaves the Mac, and the Network box has a button that turns them off in every window
+// (shared desk98.probes = "off"): then no ping or DNS query is sent and the box says so.
 // Four boxes, each with a title strip that turns olive (warning) or red (problem), and a line under the header that
 // names what is wrong, so a glance says where to look (levels.js decides, parts.js draws):
 //   System       CPU, GPU, memory, swap, disk: readings only, no history
@@ -18,7 +18,7 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec } from "herdr";
+import { exec, shared, setShared } from "herdr";
 import { C, unit, button, group, statusBar, page, win98Icon, missing, findBlock } from "../w98.js";
 import { noPython, pythonMissing } from "../python.js";
 import { SCRIPT, cpuPercent, due } from "./measure.js";
@@ -47,7 +47,7 @@ export default class SystemTab extends View {
     this.lastPing = 0;
     this.lastTemp = 0;
     // net: the network probes run (the default); false after the person turned them off.
-    this.net = localStorage.getItem("net") !== "off";
+    this.net = shared("desk98.probes") !== "off";
     try {
       this.hist = JSON.parse(localStorage.getItem("hist") || "{}");
     } catch {
@@ -57,6 +57,8 @@ export default class SystemTab extends View {
     cx.timer.every(1000, (c) => this.tick(c));
   }
   tick(cx, force = false) {
+    const net = shared("desk98.probes") !== "off"; // another window may have turned them off or on
+    if (net !== this.net) this.setNet(net, cx);
     if (this.missing && !force) return;
     const now = Date.now(),
       st = {
@@ -158,11 +160,7 @@ export default class SystemTab extends View {
   // the minutes already in the graph stay. On: the first probe is due at once.
   setNet(on, cx) {
     this.net = on;
-    try {
-      localStorage.setItem("net", on ? "on" : "off");
-    } catch {
-      /* not kept: it is on again after a restart */
-    }
+    setShared("desk98.probes", on ? "on" : "off");
     if (on) this.lastPing = 0;
     else if (this.data) {
       const { router, inet, dns, gateway, dnsServer, ...rest } = this.data;

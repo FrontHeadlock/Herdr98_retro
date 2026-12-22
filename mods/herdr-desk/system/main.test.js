@@ -84,7 +84,7 @@ test("turning the probes off: nothing more is sent, the old readings go, and it 
   const view = await start();
   assert.ok(shown(view).includes("Turn off"));
   await click(view, "sys-net~btn");
-  assert.equal(localStorage.getItem("net"), "off");
+  assert.equal(host.shared.get("desk98.probes"), "off");
   const text = shown(view);
   assert.ok(text.includes("Probes are off: no ping or DNS query is sent."));
   assert.ok(text.includes("Turn on"));
@@ -99,14 +99,23 @@ test("turning the probes off: nothing more is sent, the old readings go, and it 
 });
 
 test("probes that were turned off stay off after a restart, until Turn on", async () => {
-  localStorage.setItem("net", "off");
+  host.shared.set("desk98.probes", "off");
   const view = await start();
   for (let i = 0; i < 120; i++) await host.advance(1000);
   assert.equal(runs("ping").length, 0, host.debug());
   await click(view, "sys-net~btn");
-  assert.equal(localStorage.getItem("net"), "on");
+  assert.equal(host.shared.get("desk98.probes"), "on");
   await host.advance(1000);
   assert.equal(runs("ping").length, 1, "the first probe is due at once");
+});
+
+test("turning the probes off in one window turns them off in the others", async () => {
+  const [view, other] = [await start(), await start()];
+  await click(view, "sys-net~btn");
+  const before = runs("ping").length;
+  for (let i = 0; i < 120; i++) await host.advance(1000);
+  assert.equal(runs("ping").length, before);
+  assert.ok(shown(other).includes("Probes are off: no ping or DNS query is sent."));
 });
 
 test("a probe under way when they are turned off is not shown", async () => {
