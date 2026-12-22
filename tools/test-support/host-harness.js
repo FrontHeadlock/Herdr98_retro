@@ -101,6 +101,8 @@ function chain() {
           node.elements.push(value);
         } else if (prop === "children") {
           node.elements.push(...value);
+        } else if (typeof action === "function") {
+          node.attrs[`${prop}:${value}`] = action; // .on_mouse_down("left", fn)
         } else {
           node.attrs[prop] = value;
         }
@@ -211,11 +213,14 @@ export class Host {
       },
       timer: {
         every: (ms, cb) => {
-          this.intervals.push({ ms, elapsed: 0, cb });
+          const timer = { ms, elapsed: 0, cb };
+          this.intervals.push(timer);
+          return { cancel: () => { this.intervals = this.intervals.filter((t) => t !== timer); }, is_done: () => !this.intervals.includes(timer) };
         },
         after: (ms, cb) => {
           const id = ++this.seq;
           this.timeouts.set(id, { id, ms, elapsed: 0, fn: cb });
+          return { cancel: () => { this.timeouts.delete(id); }, is_done: () => !this.timeouts.has(id) };
         },
       },
       sleep: (ms) => new Promise((resolve) => { const id = ++this.seq; this.timeouts.set(id, { id, ms, elapsed: 0, fn: resolve }); }),
