@@ -17,13 +17,16 @@ const LOCAL = "mods/herdr-tools/usage/local.json";
 let dir, app;
 
 const files = (root) => readdirSync(root, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(root.length + 1));
-const run = (tree, script) => execFileSync("sh", [join(tree, "tools", script), "--yes"], { encoding: "utf8", env: { ...process.env, HOME: join(dir, "person"), HERDR_APP_HOME: app } });
+const run = (tree, script) => execFileSync("sh", [join(tree, "tools", script), "--yes"], { encoding: "utf8",
+  env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, HOME: join(dir, "person"), HERDR_APP_HOME: app } });
 
 before(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "herdr98-update-")));
   app = join(dir, "app");
   const old = join(dir, "old");
-  for (const d of [old, join(dir, "person")]) mkdirSync(d);
+  for (const d of [old, join(dir, "person"), join(dir, "bin")]) mkdirSync(d);
+  // Stand-ins that do nothing: the real uv would fetch fonttools from the network.
+  for (const name of ["uv", "herdr-app"]) writeFileSync(join(dir, "bin", name), "#!/bin/sh\n", { mode: 0o755 });
   for (const [file, text] of Object.entries(PERSONS)) { mkdirSync(join(app, file, ".."), { recursive: true }); writeFileSync(join(app, file), text); }
   execFileSync("tar", ["-x", "-C", old], { input: execFileSync("git", ["-C", repo, "archive", from], { maxBuffer: 2 ** 28 }) });
   // Before there was a script the folders were copied by hand.

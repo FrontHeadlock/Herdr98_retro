@@ -1,5 +1,5 @@
 // The layout left on, all its blocks open, on the test host's clock: how much it starts and redraws in an idle hour,
-// and whether its memory settles over a day. About 40 s, so not one of the tests that tools/test.sh runs by itself:
+// and whether its memory settles over three days. About 15 s, so not one of the tests that tools/test.sh runs by itself:
 //   tools/test.sh tools/soak.js
 // Counted, not measured: CPU, and the memory Herdr holds for the mods, can only be seen on a Mac.
 import { test, before, after } from "node:test";
@@ -68,10 +68,10 @@ for (const { name, session, most } of [
   });
 }
 
-test("a day: the memory settles", async () => {
+test("three days: the memory settles", async () => {
   const views = await openLayout({ tab: "desk", agent: true });
   const hourly = [];
-  for (let hour = 0; hour < 24; hour++) {
+  for (let hour = 0; hour < 72; hour++) {
     for (let part = 0; part < 12; part++) {
       await pass(HOUR / 12, 3);
       for (const [view, props] of views) {
@@ -84,8 +84,8 @@ test("a day: the memory settles", async () => {
     }
     hourly.push(await heapKB());
   }
-  const grown = (hourly.at(-1) - hourly[11]) / 12;
+  const grown = (hourly.at(-1) - hourly[59]) / 12;
   if (process.env.HERDR98_NUMBERS) console.log("KB by the hour:", hourly.map(Math.round).join(" "));
-  // The usage history keeps every sample of 48 hours and then thins them out: about 25 KB an hour until then.
-  assert.ok(grown < 50, `${grown.toFixed(0)} KB more every hour in the second half of the day`);
+  // The usage history keeps every sample of 48 hours and then thins them out: it grows until then, about 25 KB an hour.
+  assert.ok(grown < 10, `${grown.toFixed(0)} KB more every hour in the last twelve`);
 });

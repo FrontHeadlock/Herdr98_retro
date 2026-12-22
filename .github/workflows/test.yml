@@ -1,7 +1,7 @@
 name: test
 
-# A pull request runs the tests on what merging it would give. After the merge, the longer runs go over main itself.
-# Once a week everything runs against the newest Herdr, which can change while this repository does not.
+# A pull request runs the tests on what merging it would give, and main runs them again after the merge. Once a week
+# they run against the newest Herdr, which can change while this repository does not.
 on:
   pull_request:
   push:
@@ -31,9 +31,8 @@ jobs:
           node-version: 22
       - run: tools/test.sh
 
-  # A day of use, and the update from the version before.
+  # Three days of use, and the update from the version before: for a pull request that is main's.
   long:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

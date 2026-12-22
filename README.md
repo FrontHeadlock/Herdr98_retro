@@ -265,7 +265,7 @@ Tests need Node 22.12 or later and nothing else:
 ```sh
 tools/test.sh                                        # all
 tools/test.sh mods/herdr-tools/usage/watch.test.js   # one file
-tools/test.sh tools/soak.js                          # a day of use in 30 s: programs run, redraws, memory
+tools/test.sh tools/soak.js                          # three days of use in 15 s: programs run, redraws, memory
 tools/test.sh tools/update.js                        # an update from the commit before, then uninstall
 ```
 
@@ -273,7 +273,7 @@ They load the real mods on a stand-in for Herdr (`tools/test-support/host-harnes
 
 The stand-in has only what Herdr has: the names are in `tools/test-support/herdr-api.json`, read from Herdr's own API files by `node tools/herdr-api.mjs`. Run that when a test says Herdr has no such method and it does.
 
-GitHub Actions runs `tools/test.sh` for every pull request, the two longer runs after a merge, and once a week everything against the newest Herdr. That run also says when an original of the copies in `mods/` has a new release.
+GitHub Actions runs all three for every pull request and after a merge, and once a week against the newest Herdr too. That run also says when an original of the copies in `mods/` has a new release.
 
 ### The Skillshare panel
 
