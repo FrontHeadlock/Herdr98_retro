@@ -5,11 +5,11 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { C, root, bevel, button, field, titleBar, control, win98Icon } from "../w98.js";
 
-/** The dialog's window in the skin's style. `onClose` is the title bar's close box. */
+/** The dialog's window in Win98's style. `onClose` is the title bar's close box. */
 export const frame = (u, title, onClose, body) => root(u, bevel(u, "window",
   v_flex().child(titleBar(u, { id: "gdl-title", title, right: control(u, "gdl-x", "close", onClose, "Cancel") })).child(body), { pad: 2, bg: C.face }));
 
-/** The question, bold, beside the skin's icon, with a grey line under it. */
+/** The question, bold, beside Win98's question icon, with a grey line under it. */
 export const headline = (u, title, sub) => h_flex().flex_none().gap(u(10)).items_center()
   .child(win98Icon(u, "question", 32))
   .child(v_flex().flex_1().min_w(0).gap(u(2)).child(div().font_weight(700).child(title)).child(div().text_color(C.dim).child(sub ?? "")));

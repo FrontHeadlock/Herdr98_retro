@@ -1,4 +1,4 @@
-desk-git: a Git tab (changes with staging and commit, history, branches, pull requests, fetch / pull / push) and diff window for the Herdr98_retro and Herdr7_custom layouts.
+desk-git: a Git tab (changes with staging and commit, history, branches, pull requests, fetch / pull / push) and diff window for the Herdr98_retro layout.
 Made for personal use. It contains code adapted from these projects, all under the
 Apache License, Version 2.0 (LICENSE-Apache-2.0.txt):
 
@@ -18,7 +18,7 @@ Apache License, Version 2.0 (LICENSE-Apache-2.0.txt):
   helper, no comments, reviews, merges or thread resolving, and the message is shown and can be
   edited before it is sent.
 
-Changes from the originals: rewritten for the Win98 and System 7 skins (w98.js). Every command that changes
+Changes from the originals: rewritten for the Win98 skin (w98.js). Every command that changes
 anything is in write.js: git add, git restore --staged, git fetch, and after a confirm dialog git commit,
 a fast-forward to the upstream commit that was shown (pull), and git push, never forced. Staging is per
 file, not per hunk or line.

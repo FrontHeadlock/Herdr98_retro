@@ -14,7 +14,7 @@ import { writer } from "./write.js";
 const git = writer(exec);
 const keyOf = (s) => (s ? JSON.stringify([s.on ?? null, s.root]) : null);
 
-// A 7 px plus or minus, drawn: the same in both skins and on a selected row.
+// A 7 px plus or minus, drawn: the same on a selected row.
 const sign = (u, minus) => div().relative().flex_none().w(u(7)).h(u(7))
   .child(div().absolute().left(0).top(u(3)).w(u(7)).h(u(1)).bg(C.text))
   .when(!minus, (e) => e.child(div().absolute().left(u(3)).top(0).w(u(1)).h(u(7)).bg(C.text)));
