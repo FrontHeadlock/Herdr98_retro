@@ -36,9 +36,9 @@ What an agent's status looks like:
 A terminal whose program failed is tagged "Error" in red, and a plain shell says "Shell".
 
 - **Clicks.** A folder on the desktop or in Sessions selects its space; a Sessions row goes to that terminal. A taskbar button selects its tab, or minimizes it when it is already shown. A pane's title bar maximizes on a double-click. In the Explorer a click selects, a double-click opens (a `.md` file in the viewer), a right-click copies the path. In Git a click on a file opens its diff beside the terminal. Icons, title bars and taskbar buttons have right-click menus.
-- **Keys**, while this layout shows: `cmd-alt-1` both columns, `cmd-alt-2` the right panel only, `cmd-alt-3` the left column only, `cmd-alt-4` terminals only; `cmd-alt-b` the right panel; `cmd-shift-n` New Agent; `cmd-shift-l` back to Herdr's `main` layout; `ctrl-escape` the Start menu; `ctrl-shift-escape` Close Program. `cmd-b` shows a strip above the taskbar for 3 seconds and takes one key: `%` split right, `"` split down, arrows move, `z` zoom, `x` close, `c` new tab, `n` / `p` next and previous tab.
+- **Keys**, while this layout shows: `cmd-alt-1` both columns, `cmd-alt-2` the right panel only, `cmd-alt-3` the left column only, `cmd-alt-4` terminals only; `cmd-alt-b` the right panel; `cmd-shift-n` New Agent; `cmd-shift-l` back to Herdr's `main` layout; `ctrl-escape` the Start menu; `ctrl-shift-escape` Close Program, where Enter is Cancel. `cmd-b` shows a strip above the taskbar for 3 seconds and takes one key: `%` split right, `"` split down, arrows move, `z` zoom, `x` close, `c` new tab, `n` / `p` next and previous tab.
 - **New Agent** starts one or more agents in a folder, each with a first message and, if asked, a Git worktree of its own, and warns when an agent is past 90% of its 5-hour limit.
-- **Notepad** keeps several notes in tabs, saves to `~/Desktop/docs/Notepad`, and gives back what was typed after a restart.
+- **Notepad** keeps several notes in tabs, resizes from every edge and corner, saves to `~/Desktop/docs/Notepad`, and gives back what was typed after a restart.
 - **What moves**: the blinking "Needs you", and short transitions in the Skillshare tab. A working agent does not animate anything.
 - **What a problem looks like** in System: the line under the header says what and where, the box it is in gets a red (problem) or olive (warning) title, and the value that is wrong is bold.
 - Sounds, the assistant, the boot screen, usage toasts and the network probes can each be turned off.
@@ -68,7 +68,7 @@ root (column)
 - **Two mods**, told apart by `part` and `role` in their props. `herdr-desk` draws the desk and never takes the keyboard; `herdr-tools` holds the tabs that do (`focusable` in `mod.json` is for a whole mod). No shipped mod is used at run time; `herdr-desk/base` is a copy of Herdr's `win98` mod.
 - **From `herdr`**: `spaces`, `panes`, `agents`, `terminals`, `layout`, `run`, `shared`, `exec`, `hc`, `watchFolder`, `readTextFile`, `writeTextFile`, `openOverlay`, `notify`, `nextCommand` and a few more; commands such as `space.select`, `tab.select`, `tab.settle`, `pane.split`, `pane.zoom`, `agent.focus`, `layout.show`, `layout.hide`, `layout.select`.
 - **Programs it runs**: `/usr/bin/python3` (System's readings, Explorer's lists), `usagebar`, `skillshare`, `git`, `gh`, `sh`, `ps`, `open`, `mkdir`, `test`, and `~/.claude/spend/spend.py` once it is allowed.
-- **What leaves the Mac by itself**: once a minute a ping to the router and to `1.1.1.1` and three DNS queries, which can be turned off. `gh` asks GitHub while the PRs view is open.
+- **What leaves the Mac by itself**: once a minute a ping to the router and to `1.1.1.1` and three DNS queries, which can be turned off. `usagebar` may ask the providers of the accounts it finds, `skillshare check` the remotes of your skills, and `gh` GitHub while the PRs view is open.
 - **Fonts**: two, built on each Mac by `tools/build-fonts.py` from Pixelated MS Sans Serif with Galmuri11, and PxPlus IBM VGA 8x16 with NeoDunggeunmo. The two Latin fonts come with Herdr's own `win98` mod.
 - **Theme** `themes/Herdr98_retro.json`: DOS's 16 colors for the terminals. Art: Win98-style icons, sounds and pictures in `mods/herdr-desk/base`.
 
@@ -82,7 +82,7 @@ root (column)
 - `readTextFile` stops at 1 MiB: the usage history is kept under 900 KiB so that it can be read back.
 - A fade or a pulse on a working agent redraws the window on every frame, for as long as it works. Badges stand still for that reason.
 - Fonts load when Herdr starts, so a rebuilt font needs a restart.
-- Without Apple's Command Line Tools `/usr/bin/python3` only opens an install dialog: System asks once and then waits for Refresh.
+- Without Apple's Command Line Tools `/usr/bin/python3` only opens an install dialog: System and Explorer ask once and then wait for Refresh.
 - It assumes macOS. The System tab reads with `vm_stat`, `ioreg`, `pmset` and the like, and the keys use Cmd. Made and used with herdr-app 0.1.21.
 
 ## Done when

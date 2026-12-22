@@ -20,7 +20,7 @@ The interface is in English. The two fonts it builds draw Korean in pixels too.
 
 ![The right panel's five tabs: Explorer, System, Skillshare, Usage, Git](docs/panels.png)
 
-The screenshots are from the version before 2026-12-22. Since then secondary text is darker, a network problem is flagged in two places instead of four, the three network lines differ in style as well as color, and estimated usage bars are hatched.
+The screenshots are from the version before 2026-12-22. Since then secondary text is darker, a network problem is flagged in two places instead of four, the three network lines differ in style as well as color, estimated usage bars are hatched, and an agent's row in Sessions is called by its work.
 
 ### System and Usage
 
@@ -59,7 +59,7 @@ The Explorer starts in the terminal's folder. It searches names or file contents
 
 ![The four arrangements of Cmd+Alt+1 to 4](docs/screens.png)
 
-`Cmd+Alt+1` shows both columns, `2` only the right panel (on the Explorer), `3` only the left column, `4` only the terminals.
+`Cmd+Alt+1` shows both columns, `2` only the right panel (on the Explorer), `3` only the left column, `4` only the terminals. Drag the edge of either column to make it wider or narrower.
 
 ### And
 
@@ -67,7 +67,7 @@ The Explorer starts in the terminal's folder. It searches names or file contents
 |---|---|---|
 | ![The strip that lists the keys after Cmd+B](docs/prefix.png) | ![The New Agent dialog](docs/new-agent.png) | ![The Start menu](docs/start-menu.png) |
 
-Notepad has tabs. Its notes are saved in `~/Desktop/docs/Notepad`.
+Notepad has tabs and resizes from every edge and corner; from the left or the top, Undo starts over. Its notes are saved in `~/Desktop/docs/Notepad`.
 
 ## Install
 
@@ -94,7 +94,7 @@ Restart Herdr if fonts were built (it loads fonts when it starts), then switch t
 herdr-app do layout.switch '{"name":"Herdr98_retro"}'
 ```
 
-The script writes the layout, the theme, `mods/herdr-desk`, `mods/herdr-tools`, three fonts, one section of `keys.json` and a record of what it installed (`Herdr98_retro.installed`), and nothing else in Herdr's home. Whatever it replaces is copied to `~/.config/herdr-app/backups/` first. A key you gave another action stays yours. It runs `herdr-app check` on both mods at the end.
+The script writes the layout, the theme, `mods/herdr-desk`, `mods/herdr-tools`, three fonts, one section of `keys.json` and a record of what it installed (`Herdr98_retro.installed`), and nothing else in Herdr's home. Whatever it replaces is copied to `~/.config/herdr-app/backups/` first. A key you gave another action stays yours. (Herdr adds its own new shortcuts only to a `keys.json` that was never edited, so from then on they are yours to add.) It runs `herdr-app check` on both mods at the end.
 
 The fonts are built from originals. The three Latin ones are not in this repository yet; the build takes them from Herdr's own `win98` mod, which is in your Herdr home already (`mods/win98/fonts/`). If you deleted that mod, the script says which files are missing and where to put them, installs the rest, and the layout uses Herdr's own font.
 
@@ -106,6 +106,8 @@ tools/install.sh
 ```
 
 Files the layout no longer has are removed, into the backup. Your own files in the mods' folders, such as `usage/local.json`, stay. If you changed one of the layout's files, the script names it before it is replaced.
+
+Over a copy made by hand, files that this version no longer has stay, as the script cannot know whose they are. Nothing reads them. To be rid of them, move `usage/local.json` aside, delete `mods/herdr-desk` and `mods/herdr-tools`, and install again.
 
 ### Uninstall
 
@@ -146,7 +148,7 @@ They work while this layout shows.
 | `cmd-alt-b` | Show or hide the right panel |
 | `cmd-shift-l` | Herdr's own `main` layout |
 | `ctrl-escape` | The Start menu |
-| `ctrl-shift-escape` | Close Program: every terminal Herdr runs, and End Task |
+| `ctrl-shift-escape` | Close Program: every terminal Herdr runs. End Task takes a click; Enter is Cancel |
 
 ## What it needs
 
@@ -172,12 +174,13 @@ Claude Code tells its limits only to a status line. Add this to `~/.claude/setti
 
 ## What it runs, and what leaves the Mac
 
-Herdr's mods run with your permissions, outside any sandbox. This is everything this layout runs without a click:
+Herdr's mods run with your permissions, outside any sandbox. This is everything this layout runs without a click. A tab's rows begin when the tab is first shown:
 
 | What | When | How to stop it |
 |---|---|---|
 | **Leaves the Mac:** five pings each to the router and `1.1.1.1`, and DNS queries for `www.google.com`, `www.apple.com` and `www.naver.com` to your DNS server. By `/usr/bin/python3`, with `ping`, `route` and `scutil` | Every minute while the layout is on | `Turn off` in System's network box |
 | `/usr/bin/python3`, reading this Mac with `sysctl`, `vm_stat`, `ps`, `ioreg`, `memory_pressure`, `pmset`, `notifyutil`, and `diskutil` once | Every 15 s while System shows; otherwise the temperature alone, every minute | Another layout |
+| `/usr/bin/python3`, listing a terminal's folder, on the machine the terminal is on | When Explorer shows a terminal or its folder for the first time | Another tab |
 | `usagebar notify`, for usage alerts. **It may ask your providers**, as in the next row | Every 15 s while an agent is open (every minute while the window is hidden), every 5 minutes while none is | `Alerts: Off` in Usage |
 | `usagebar collect`, for the Usage tab. **It may ask the providers of the accounts it finds on this Mac**; its [README](https://github.com/senna-lang/herdr-agent-usage#readme) says which | Every 15 s while Usage shows, otherwise every minute, and when New Agent opens | Remove `usagebar` |
 | `python3 ~/.claude/spend/spend.py --json` | **Never, until you set** `Spend: On` in Usage; then at most every 5 minutes | `Spend: Off` |
@@ -186,7 +189,7 @@ Herdr's mods run with your permissions, outside any sandbox. This is everything 
 | `gh`. **It asks GitHub** | While Git's PRs view shows: every minute, every 20 s while checks run | Another view |
 | `ps` and `command -v` | Once, when the layout starts | |
 
-The rest happens on a click: `git` staging and fetch at once, and commit, pull, push, worktree and branch changes after a dialog that shows what will happen; `python3` for folders in the Explorer, on the space's own machine; `sh` and `test` to check a path you typed; `open` for links; `mkdir` for Notepad's folder; and whatever you type into Start > Run.
+The rest happens on a click: `git` staging and fetch at once, and commit, pull, push, worktree and branch changes after a dialog that shows what will happen; `python3` for other folders and searches in the Explorer, on the space's own machine; `sh` and `test` to check a path you typed; `open` for links; `mkdir` for Notepad's folder; and whatever you type into Start > Run.
 
 The layout itself talks to no other server. The Skillshare panel's own check for a new release, and the update it offered, are left out.
 
