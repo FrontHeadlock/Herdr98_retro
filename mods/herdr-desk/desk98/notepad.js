@@ -488,8 +488,9 @@ export default class Notepad {
           this.activate(c);
         })
         .on_mouse_move((e, c) => {
-          if (!this.dragTab || e.pressed_button !== "left" || i === this.index) return;
-          this.tabs.splice(this.index, 1);
+          const from = this.tabs.indexOf(this.dragTab); // not this.index: a key can bring another tab to the front
+          if (from < 0 || from === i || e.pressed_button !== "left") return;
+          this.tabs.splice(from, 1);
           this.tabs.splice(i, 0, this.dragTab);
           this.index = i;
           this.pending = true;

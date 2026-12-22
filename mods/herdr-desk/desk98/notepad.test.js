@@ -114,6 +114,17 @@ test("Find goes on from the caret, then from the top, and says when there is not
   assert.equal(pad.error, "Text not found");
 });
 
+test("a tab that is dragged while another comes to the front takes no tab's place", async () => {
+  for (const text of ["A", "B", "C"]) { type(text); if (text !== "C") await command("new"); }
+  const tab = (i) => node(pad.render(host.cx), `tab${pad.tabs[i].id}`).attrs, order = () => pad.tabs.map((t) => t.input.value()).join("");
+  tab(0)["on_mouse_down:left"]({ click_count: 1 }, host.cx);
+  await command("next"); // Ctrl+Tab, the button still down
+  tab(2).on_mouse_move({ pressed_button: "left" }, host.cx);
+  assert.deepEqual([order(), pad.tab().input.value()], ["BCA", "A"]);
+  tab(0).on_mouse_move({ pressed_button: null }, host.cx);
+  assert.equal(order(), "BCA");
+});
+
 // ---- the window's size and place
 
 const ROOM = { zoom: 1, w: 1440, h: 846 }, px = (n) => n;
