@@ -273,7 +273,7 @@ export default class Skillshare extends View {
     cx.timer.every(POLL, (cx) => {
       if (hidden()) return;
       if (!this.busyAt(this.ctx?.on)) this.refresh(cx, false);
-      if (Date.now() - this.latestAt > RELEASE_EVERY) this.checkRelease(cx);
+      // Herdr98_retro: no release check here. A panel update would replace this modified copy with the original, so the code it used is left unused.
     });
     // Herdr reloads the panel as an update saves its files, which ends the build that started it
     // before it can report. The build the update installed reports for it.

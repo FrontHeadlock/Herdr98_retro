@@ -6,7 +6,7 @@ import {
   groupAccounts, groupName, accountTitle, hint, percentWord, shareLine, accountShareLines, apiWindowParts, apiModelsText,
   noDataText, metaText, calloutParts, compactName, compactPlaceholder, lowCacheText, emptyStateTitle, quotaPolicyTitle,
   footerText, errorText, toastNotifications, hostIconSpec, GENERIC_USAGE_ICON,
-  usagebarCommand,
+  usagebarCommand, checkedPaths, refusedText,
 } from "./model.js";
 
 const HOME = "/home/user-1";
@@ -375,4 +375,44 @@ test("quotaWindowRows groups within one account by stable ID, not title or posit
   const mixed = quotaWindowRows([scoped("x", "X", "5h"), scoped("x", "X")]);
   assert.deepEqual(mixed.map((row) => row.tag), ["5h", "—"]);
   assert.equal(windowTagWidth(mixed), 24);
+});
+
+// ---- local.json (checkedPaths): only full paths reach exec()
+
+const DEFAULTS = { binary: "/home/me/.local/bin/usagebar", configDir: "/home/me/.config/agent-usage" };
+
+test("checkedPaths takes full paths, on POSIX and on Windows, and passes other keys through", () => {
+  assert.deepEqual(checkedPaths(DEFAULTS, { binary: "/opt/usagebar", configDir: "/opt/agent usage", showPaneShare: true }),
+    { paths: { binary: "/opt/usagebar", configDir: "/opt/agent usage", showPaneShare: true }, refused: [] });
+  const win = checkedPaths(DEFAULTS, { binary: "C:/Users/me/usagebar.exe", configDir: "C:\\Users\\me\\agent-usage" });
+  assert.deepEqual(win.refused, []);
+  assert.equal(win.paths.binary, "C:/Users/me/usagebar.exe");
+  assert.deepEqual(checkedPaths(DEFAULTS, {}), { paths: DEFAULTS, refused: [] });
+});
+
+test("checkedPaths keeps the default for a binary env would not run as a program", () => {
+  for (const binary of ["usagebar", "./usagebar", "-S /bin/sh", "PATH=/tmp", "/opt/a=b/usagebar", "/opt/usage\nbar", "", 7, null, ["/opt/usagebar"]]) {
+    const r = checkedPaths(DEFAULTS, { binary });
+    assert.equal(r.paths.binary, DEFAULTS.binary, `took ${JSON.stringify(binary)}`);
+    assert.deepEqual(r.refused, ["binary"]);
+  }
+});
+
+test("checkedPaths keeps the default config folder unless it is a full path; a path may hold =", () => {
+  assert.equal(checkedPaths(DEFAULTS, { configDir: "/opt/a=b" }).paths.configDir, "/opt/a=b");
+  for (const configDir of ["agent-usage", "~/agent-usage", "", {}, 3]) {
+    const r = checkedPaths(DEFAULTS, { configDir });
+    assert.equal(r.paths.configDir, DEFAULTS.configDir);
+    assert.deepEqual(r.refused, ["configDir"]);
+  }
+});
+
+test("checkedPaths reads a local.json that is not an object as empty", () => {
+  for (const local of [null, undefined, "x", 3, ["/opt/usagebar"]]) assert.deepEqual(checkedPaths(DEFAULTS, local), { paths: DEFAULTS, refused: [] });
+});
+
+test("refusedText names what was not taken, and is empty when everything was", () => {
+  assert.equal(refusedText([]), "");
+  assert.equal(refusedText(["configDir"]), "local.json: configDir must be a full path. Using the default.");
+  assert.equal(refusedText(["binary", "configDir"]), 'local.json: binary and configDir must be a full path (the binary\'s without "="). Using the default.');
 });

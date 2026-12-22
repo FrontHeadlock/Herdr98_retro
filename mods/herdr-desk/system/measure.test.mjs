@@ -70,3 +70,11 @@ test("due: a clock set back does not stop the readings", () => {
   const now = 1_700_000_000_000;
   assert.deepEqual(due({ shown: true, names: true, last: now + 3_600_000, lastPing: now, lastTemp: now }, now).main, ["fast", "temp"]);
 });
+
+test("due: with the probes turned off no ping is due, whatever is shown; the quick readings go on", () => {
+  const now = 1_700_000_045_000;
+  assert.deepEqual(due({ shown: true, names: true, net: false }, now), { main: ["fast", "temp"], ping: false });
+  assert.deepEqual(due({ closed: true, shown: true, names: true, net: false, lastTemp: now - 90000, lastPing: 0 }, now), { main: ["fast", "temp"], ping: false });
+  assert.equal(due({ shown: false, names: true, net: false, lastPing: now - 3600000 }, now).ping, false);
+  assert.equal(due({ shown: true, names: true, net: true, lastPing: 0 }, now).ping, true, "on again: due at once");
+});

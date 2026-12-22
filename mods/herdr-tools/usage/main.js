@@ -3,8 +3,9 @@
 //
 // Herdr98_retro: drawn with Win98 parts (w98.js) as the panel-body child `usage` of the
 // space-tools column (toasts are polled by desk-nav). Adds Claude's monthly spend
-// (`python3 -I ~/.claude/spend/spend.py --json`, optional: a failure only hides that
-// card) and a usage history (~/.config/agent-usage/history.json: a sample every minute,
+// (`python3 -I ~/.claude/spend/spend.py --json`: a person's own script, so it runs only
+// after its Spend option, shown when the script is there, is set to On; a failure only
+// hides that card) and a usage history (~/.config/agent-usage/history.json: a sample every minute,
 // 48 h detailed, then hourly up to 30 d) drawn as a 1h/6h/24h/7d/30d trend: % used of the
 // window as a line, % used in each slot as bars, and the totals for the last hour, the
 // current window and the range. A rise nothing recorded (counted from the window's start)
@@ -27,7 +28,7 @@ import {
   hostIconSpec, bandColors, fillWidth, windowTagWidth, quotaWindowRows, openPanes, groupAccounts, groupName, accountTitle, hint, percentWord,
   shareLine, accountShareLines, apiWindowParts, apiModelsText, noDataText, metaText, calloutParts, compactName, compactPlaceholder,
   lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, errorText,
-  usagebarCommand,
+  usagebarCommand, checkedPaths, refusedText,
 } from "./model.js";
 import { RANGES, SLOTS, spanOf, slotLabel, usedPoints, usedBetween, slots as useSlots, line as useLine } from "./trend.js";
 
@@ -80,7 +81,8 @@ const EST = "#9c9cd8", NONE = "#e4e4e4", GRID = "#d8d8d8";
 const canPaint = () => typeof window !== "undefined" && Boolean(window) && typeof window.paint_path === "function";
 const clock = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const pctText = (v) => `${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1)}%`;
-const SPEND_EVERY_MS = 60 * 1000;
+const SPEND_EVERY_MS = 5 * 60 * 1000;
+const spendScript = () => `${home()}/.claude/spend/spend.py`;
 
 export default class AgentUsage extends View {
   init(_props, cx) {
@@ -92,15 +94,19 @@ export default class AgentUsage extends View {
     this.lastWatchRefresh = 0; this.watchTrailing = false; this.watchDeadline = 0;
     this.generation = 0; this.rerun = false; this.tick = 0;
     this.paths = { binary: `${home()}/.local/bin/usagebar`, configDir: `${home()}/.config/agent-usage` };
+    this.configNote = ""; // what local.json held that was not taken (model.js, checkedPaths)
     this.range = localStorage.getItem("range") ?? "6h";
     this.graphTag = JSON.parse(localStorage.getItem("graphTag") ?? "{}");
     this.history = null; this.spend = null; this.spendAt = 0; this.spendBusy = false;
+    // spendThere: the script exists (the Spend option shows); spendOn: the person said to run it.
+    this.spendThere = false; this.spendOn = localStorage.getItem("spend") === "on";
     cx.spawn(async (cx) => { await this.loadHistory(); this.loadSpend(cx); });
     cx.spawn(async (cx) => {
       try {
         const local = JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}");
-        this.paths = { ...this.paths, ...local };
-      } catch { /* defaults */ }
+        const checked = checkedPaths(this.paths, local);
+        this.paths = checked.paths; this.configNote = refusedText(checked.refused);
+      } catch { /* no local.json, or not JSON: the defaults */ }
       this.refresh(cx);
     });
     cx.timer.every(VISIBLE_MS, (cx) => {
@@ -293,17 +299,35 @@ export default class AgentUsage extends View {
 
   // ---- Claude's monthly spend (optional)
 
+  // Looks whether the script is there, and runs it only when the person turned Spend on: nobody else's Mac
+  // should run a file just because it sits at this path.
   loadSpend(cx) {
     if (this.spendBusy) return;
     this.spendBusy = true; this.spendAt = Date.now();
+    const on = this.spendOn;
     cx.spawn(async (cx) => {
+      let spend = null;
       try {
-        const r = await exec("/usr/bin/python3", ["-I", `${home()}/.claude/spend/spend.py`, "--json"], { on: null, timeout: 15000 });
-        this.spend = r.code === 0 ? JSON.parse(r.stdout) : null;
-      } catch { this.spend = null; }
+        this.spendThere = (await readTextFile(spendScript())) !== null;
+        if (on && this.spendThere) {
+          const r = await exec("/usr/bin/python3", ["-I", spendScript(), "--json"], { on: null, timeout: 15000 });
+          if (r.code === 0) spend = JSON.parse(r.stdout);
+        }
+      } catch { /* no script, or it failed: no Monthly row */ }
+      this.spend = this.spendOn ? spend : null;
       this.spendBusy = false;
+      // Switched while this ran: look again with the new choice.
+      if (on !== this.spendOn) this.loadSpend(cx);
       cx.notify();
     });
+  }
+
+  setSpend(on, cx) {
+    if (this.spendOn === on) return;
+    this.spendOn = on; localStorage.setItem("spend", on ? "on" : "off");
+    if (!on) this.spend = null;
+    this.loadSpend(cx);
+    cx.notify();
   }
 
   spendRow(u) {
@@ -469,7 +493,10 @@ export default class AgentUsage extends View {
       .child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("View:"))
         .child(opt("au-full", "Full", !this.compact, (cx) => this.setCompact(false, cx))).child(opt("au-compact", "Compact", this.compact, (cx) => this.setCompact(true, cx))))
       .child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Trend:"))
-        .children(RANGES.map(([k]) => opt(`au-r-${k}`, k, this.range === k, (cx) => { this.range = k; localStorage.setItem("range", k); cx.notify(); })))), { pad: [4, 6], bg: C.face });
+        .children(RANGES.map(([k]) => opt(`au-r-${k}`, k, this.range === k, (cx) => { this.range = k; localStorage.setItem("range", k); cx.notify(); }))))
+      // Only where ~/.claude/spend/spend.py exists: whether to run it for Claude's Monthly row.
+      .when(this.spendThere, (el) => el.child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Spend:"))
+        .child(opt("au-spend-off", "Off", !this.spendOn, (cx) => this.setSpend(false, cx))).child(opt("au-spend-on", "On (runs spend.py)", this.spendOn, (cx) => this.setSpend(true, cx))))), { pad: [4, 6], bg: C.face });
     const list = v_flex().id("agent-usage-list").flex_1().min_h(0).overflow_y_scrollbar().gap(u(4));
     if (quotaTitle) list.child(div().text_color(C.warn).child(quotaTitle));
     if (spendOnly) list.child(bevel(u, "etched", v_flex().gap(u(2)).child(h_flex().gap(u(4)).items_center().child(this.hostIcon(u, "claude")).child(div().font_weight(700).child("Claude"))).child(spendOnly), { pad: [4, 6], bg: C.face }));
@@ -491,6 +518,7 @@ export default class AgentUsage extends View {
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => { if (e.key === "r") { this.refresh(cx); cx.stop_propagation(); } })
       .child(header).child(options)
+      .when(Boolean(this.configNote), (el) => el.child(div().text_color(C.warn).child(this.configNote)))
       .when(Boolean(this.error), (el) => el.child(div().text_color(C.warn).child(this.error)))
       .child(list)
       .child(footer));

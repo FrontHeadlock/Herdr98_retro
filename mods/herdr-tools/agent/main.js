@@ -14,6 +14,7 @@ import { spaces, focused, home, appHome, knownAgents, exec, run, readTextFile, c
 import { C, mac, unit, root, bevel, button, field, radio, titleBar, control, win98Icon, font } from "../w98.js";
 import { expand, tilde, folders, jobs, summaryAll, usageLines } from "./plan.js";
 import { worktrees, treesRoot, treePath, branchFor } from "./worktree.js";
+import { checkedPaths } from "../usage/model.js";
 
 const wt = worktrees(exec);
 // What each skin calls Herdr's tabs and spaces (System 7: windows and folders).
@@ -54,7 +55,7 @@ export default class NewAgent extends View {
         // The limits, as the Usage panel reads them. Without its collector the dialog just says nothing about them.
         try {
           let paths = { binary: `${home()}/.local/bin/usagebar`, configDir: `${home()}/.config/agent-usage` };
-          try { paths = { ...paths, ...JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}") }; } catch {}
+          try { paths = checkedPaths(paths, JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}")).paths; } catch {}
           const r = await exec("/usr/bin/env", [`HERDR_PLUGIN_CONFIG_DIR=${paths.configDir}`, paths.binary, "collect", "--format", "v1", "--all"], { on: null, timeout: 8000 });
           if (r.code === 0) this.report = JSON.parse(r.stdout);
         } catch {}

@@ -72,6 +72,18 @@ function publishedOpen(view) {
   return view.report?.filter === "open-panes" || view.report?.generatedAtMs === OPEN_MS;
 }
 
+test("a local.json binary that is not a full path is not run: the default is, and the panel says so", async () => {
+  host.files.set(LOCAL_JSON, JSON.stringify({ binary: "LD_PRELOAD=/tmp/x.so", configDir: "/opt/agent-usage" }));
+  const view = new Usage();
+  view.init({}, host.cx);
+  await flush();
+  const [collect] = host.pending("collect");
+  assert.ok(collect, `init collect missing: ${host.debug()}`);
+  assert.equal(collect.binary, `${HOME}/.local/bin/usagebar`);
+  assert.deepEqual(collect.env, { HERDR_PLUGIN_CONFIG_DIR: "/opt/agent-usage" });
+  assert.ok(texts(view.render(host.cx)).some((text) => text.startsWith("local.json: binary must be a full path")));
+});
+
 test("a slow open-panes collect is not published after switching to All", async () => {
   const { view, collect } = await startOpenCollect();
   view.setFilter(true, host.cx);

@@ -17,6 +17,28 @@ export function usagebarCommand(paths, args) {
   return { command: "/usr/bin/env", args: [`HERDR_PLUGIN_CONFIG_DIR=${configDir}`, binary, ...args] };
 }
 
+// local.json may name another collector and config folder. Both reach exec() as written, the binary after
+// /usr/bin/env, where a word with "=" is read as a variable and one that starts with "-" as an option. So only a
+// full path is taken (and for the binary, one without "="); anything else keeps the default.
+// Returns { paths, refused: [the keys whose value was not taken] }. Other keys of local.json pass through.
+export function checkedPaths(defaults, local) {
+  const paths = { ...defaults }, refused = [];
+  const given = local && typeof local === "object" && !Array.isArray(local) ? local : {};
+  const fullPath = (v) => typeof v === "string" && (v.startsWith("/") || /^[A-Za-z]:[\\/]/.test(v)) && !/[\x00-\x1f]/.test(v);
+  for (const [key, value] of Object.entries(given)) {
+    if (key === "binary") { if (fullPath(value) && !value.includes("=")) paths.binary = value; else refused.push(key); }
+    else if (key === "configDir") { if (fullPath(value)) paths.configDir = value; else refused.push(key); }
+    else paths[key] = value;
+  }
+  return { paths, refused };
+}
+
+// What the panel says when local.json held a path it did not take, or "".
+export function refusedText(refused) {
+  if (!refused?.length) return "";
+  return `local.json: ${refused.join(" and ")} must be a full path${refused.includes("binary") ? ' (the binary\'s without "=")' : ""}. Using the default.`;
+}
+
 // Partial host icon overrides. Headings come from the report. A family with
 // no own entry uses the generic usage glyph. Lookups ignore inherited names.
 export const GENERIC_USAGE_ICON = "mods/herdr-tools/usage/usage.svg";

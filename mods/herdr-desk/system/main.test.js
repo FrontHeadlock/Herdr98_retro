@@ -1,0 +1,122 @@
+// The System tab on the test host: what it runs and shows, and that turning the network probes off sends nothing.
+// Runs the real mod part. tools/test.sh mods/herdr-desk/system/main.test.js
+import { test, before, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { Host, loadDefault, flush, jsonResult, layoutWith } from "../../../tools/test-support/host-harness.js";
+
+const systemMain = fileURLToPath(new URL("./main.js", import.meta.url));
+const host = new Host();
+const GB = 2 ** 30;
+const MAIN = {
+  ticks: [100, 50, 1000, 0], ramTotal: 16 * GB, pressure: 1, ramApp: 4 * GB, ramWired: 2 * GB, ramComp: GB, ramUsed: 7 * GB, memFree: 55,
+  swapTotal: 0, swapUsed: 0, gpuUse: GB, gpuAlloc: 2 * GB, gpuBusy: 3, diskTotal: 500 * GB, diskUsed: 200 * GB, diskFree: 300 * GB,
+  procs: { cpu: [{ n: "Terminal", v: 1.5, c: 1 }], mem: [{ n: "Finder", v: 300, c: 1 }] },
+  therm: 100, thermLevel: 0, thermPressure: 0, cpuTemp: 45, model: "Mac16,8", chip: "Apple M4 Pro", vol: "Macintosh HD", time: "10:00:00", ms: 108,
+};
+const PING = {
+  gateway: "192.168.0.1", dnsServer: "192.168.0.53", router: { loss: 0, avg: 2, max: 3, jit: 1 },
+  inet: { loss: 100, avg: null, max: null, jit: null }, dns: { loss: 0, avg: 5, max: 6 }, time: "10:00:01", ms: 1100,
+};
+
+let System;
+
+before(async () => {
+  host.installGlobals();
+  System = await loadDefault(systemMain, host);
+});
+
+beforeEach(() => {
+  host.reset();
+  host.installGlobals();
+  host.layout = layoutWith({ active: "desk" }); // the System tab is the block "desk" of the panel's stack
+});
+
+afterEach(() => host.restoreGlobals());
+
+function texts(tree) {
+  if (typeof tree === "string") return [tree];
+  return tree?.elements?.flatMap(texts) ?? [];
+}
+function node(tree, id) {
+  if (!tree || typeof tree !== "object") return null;
+  if (tree.attrs?.id === id) return tree;
+  for (const el of tree.elements ?? []) { const found = node(el, id); if (found) return found; }
+  return null;
+}
+const jobs = (c) => c.raw.args.at(-1);
+const runs = (kind) => host.calls.filter((c) => c.raw.command === "/usr/bin/python3" && (kind === "ping" ? jobs(c) === "ping" : jobs(c) !== "ping"));
+const shown = (view) => texts(view.render(host.cx));
+const click = async (view, id) => { node(view.render(host.cx), id).attrs.on_click(null, host.cx); await flush(); };
+// The first second: one quick reading and, with the probes on, one probe. Both are answered.
+async function start() {
+  const view = new System();
+  view.init({}, host.cx);
+  await host.advance(1000);
+  for (const c of runs("main").filter((x) => !x.settled)) c.settle(jsonResult(MAIN));
+  for (const c of runs("ping").filter((x) => !x.settled)) c.settle(jsonResult(PING));
+  await flush();
+  return view;
+}
+
+test("it reads this Mac with /usr/bin/python3 only: the quick readings and one probe a minute", async () => {
+  const view = await start();
+  assert.equal(runs("main").length, 1, host.debug());
+  assert.equal(jobs(runs("main")[0]), "fast,temp,static");
+  assert.equal(runs("ping").length, 1);
+  for (const c of host.calls) {
+    assert.equal(c.raw.command, "/usr/bin/python3");
+    assert.deepEqual(c.raw.args.slice(0, 2), ["-I", "-c"]);
+    assert.equal(c.raw.options.on, null, "it measures this computer, whatever machine the space is on");
+  }
+  const text = shown(view);
+  assert.ok(text.includes("Apple M4 Pro"));
+  assert.ok(text.includes("⚠ Network latency"), "the box with the problem is marked");
+  assert.ok(text.includes("Internet 1.1.1.1  no reply · loss 100%"), text.join(" | "));
+  assert.ok(text.some((t) => t.includes("Network: Network loss")), "the header line names the problem");
+  await host.advance(59000);
+  for (const c of runs("ping").filter((x) => !x.settled)) c.settle(jsonResult(PING));
+  await host.advance(1000);
+  assert.equal(runs("ping").length, 2, "one probe for the next minute");
+});
+
+test("turning the probes off: nothing more is sent, the old readings go, and it is remembered", async () => {
+  const view = await start();
+  assert.ok(shown(view).includes("Turn off"));
+  await click(view, "sys-net~btn");
+  assert.equal(localStorage.getItem("net"), "off");
+  const text = shown(view);
+  assert.ok(text.includes("Probes are off: no ping or DNS query is sent."));
+  assert.ok(text.includes("Turn on"));
+  assert.ok(!text.some((t) => t.startsWith("Internet ") || t.includes("Network loss")), text.join(" | "));
+  const before = runs("ping").length;
+  for (let i = 0; i < 180; i++) {
+    await host.advance(1000);
+    for (const c of runs("main").filter((x) => !x.settled)) c.settle(jsonResult(MAIN));
+  }
+  assert.equal(runs("ping").length, before, "a probe ran while they were off");
+  assert.ok(runs("main").length > 5, "the quick readings went on");
+});
+
+test("probes that were turned off stay off after a restart, until Turn on", async () => {
+  localStorage.setItem("net", "off");
+  const view = await start();
+  for (let i = 0; i < 120; i++) await host.advance(1000);
+  assert.equal(runs("ping").length, 0, host.debug());
+  await click(view, "sys-net~btn");
+  assert.equal(localStorage.getItem("net"), "on");
+  await host.advance(1000);
+  assert.equal(runs("ping").length, 1, "the first probe is due at once");
+});
+
+test("a probe under way when they are turned off is not shown", async () => {
+  const view = new System();
+  view.init({}, host.cx);
+  await host.advance(1000);
+  for (const c of runs("main")) c.settle(jsonResult(MAIN));
+  await flush();
+  await click(view, "sys-net~btn");
+  for (const c of runs("ping")) c.settle(jsonResult(PING));
+  await flush();
+  assert.ok(!shown(view).some((t) => t.startsWith("Internet ") || t.includes("Network loss")));
+});

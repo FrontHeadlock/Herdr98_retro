@@ -7,7 +7,7 @@
 import {View,div} from "gpui-kit";
 import {h_flex,v_flex} from "gpui-base";
 import {run,layout,agents,panes,exec,notify,nextCommand,readTextFile,home,appHome,window as appWindow} from "herdr";
-import {openPanes,toastNotifications,usagebarCommand} from "./usage-model.js";
+import {openPanes,toastNotifications,usagebarCommand,checkedPaths} from "./usage-model.js";
 import {C,mac,unit,root,control,titleBar,windowTop,win98Icon} from "../w98.js";
 
 const ALL=[["Explorer","explorer","folder-open"],["System","desk","computer"],["Skillshare","skills","programs"],["Usage","usage","taskman"],["Git","git","documents"]];
@@ -21,7 +21,8 @@ export default class DeskNav extends View{
   this.toastBusy=false;
   cx.spawn(async()=>{for(;;){if(await nextCommand()==="open-usage")show("usage")}});
   cx.spawn(async c=>{
-   try{this.paths={...this.paths,...JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`))??"{}"),openCommand:"herdr-desk.open-usage"}}catch{}
+   // The Usage tab says when local.json holds a path that is not taken (checkedPaths); here the default is just used.
+   try{this.paths={...checkedPaths(this.paths,JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`))??"{}")).paths,openCommand:"herdr-desk.open-usage"}}catch{}
    this.poll(c);
   });
   this.away=0;

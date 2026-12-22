@@ -5,6 +5,8 @@
 // queries to the Mac's DNS server), and once the model and volume names.
 // When (measure.js, due): the quick readings every 15 s while the System tab is in view, else once a minute; the
 // network probes once a minute for as long as the layout runs, whatever tab is shown, so no graph has holes.
+// The probes are all that leaves the Mac, and the Network box has a button that turns them off (kept in the mod's
+// localStorage as net = "off"): then no ping or DNS query is sent and the box says so.
 // Four boxes, each with a title strip that turns olive (warning) or red (problem), and a line under the header
 // that names what is wrong, so a glance says where to look:
 //   System      CPU, GPU busy, GPU memory, memory, swap, disk (readings only, no history)
@@ -82,13 +84,15 @@ export default class SpaceDesk extends View{
   this.mode=props()?.mode??"System";this.data=null;this.error="";this.busy=false;this.last=0;
   // prev: the CPU counters of the reading before; soon: the last reading had none to compare with.
   this.prev=null;this.soon=false;this.pinging=false;this.lastPing=0;this.lastTemp=0;
+  // net: the network probes run (the default); false after the person turned them off.
+  this.net=localStorage.getItem("net")!=="off";
   try{this.hist=JSON.parse(localStorage.getItem("hist")||"{}")}catch{this.hist={}}
   // What is due is decided in measure.js.
   cx.timer.every(1000,c=>this.tick(c));
  }
  tick(cx,force=false){
   const now=Date.now(),st={closed:this.closed(),shown:this.shown(),names:Boolean(this.data?.model),last:force?0:this.last,soon:this.soon,
-   lastTemp:this.lastTemp,lastPing:force?0:this.lastPing,mainBusy:this.busy,pingBusy:this.pinging};
+   lastTemp:this.lastTemp,lastPing:force?0:this.lastPing,mainBusy:this.busy,pingBusy:this.pinging,net:this.net};
   const job=due(st,now);
   if(job.main)this.measure(cx,job.main);
   if(job.ping)this.measure(cx,["ping"]);
@@ -131,13 +135,23 @@ export default class SpaceDesk extends View{
     }
     // The status bar shows what the quick reading costs, not the ping's waiting.
     if(ping)delete fresh.ms;
-    this.data={...(this.data??{}),...fresh};this.error="";this.record(fresh,started);
+    // A probe that was under way when the probes were turned off: what it read is not shown or kept.
+    if(!ping||this.net){this.data={...(this.data??{}),...fresh};this.error="";this.record(fresh,started)}
    }catch(e){this.error=String(e).slice(-160)}
    if(ping)this.pinging=false;else this.busy=false;
    if(this.shown())c.notify();
   });
  }
  refresh(cx){this.tick(cx,true)}
+ // Turns the network probes off or on. Off: the last probe's readings go, so nothing old is flagged as a problem;
+ // the minutes already in the graph stay. On: the first probe is due at once.
+ setNet(on,cx){
+  this.net=on;
+  try{localStorage.setItem("net",on?"on":"off")}catch{/* not kept: it is on again after a restart */}
+  if(on)this.lastPing=0;
+  else if(this.data){const {router,inet,dns,gateway,dnsServer,...rest}=this.data;this.data=rest}
+  cx.notify();
+ }
  render(cx){
   const u=unit(),d=this.data;
   if(!d&&!this.busy&&!this.error&&this.shown())cx.timer.after(1,c=>this.tick(c));
@@ -278,15 +292,19 @@ export default class SpaceDesk extends View{
    const net=v_flex().gap(u(2))
     .child(lineChart({series:[gwS,inS,dnS],max,h:NET_H,cols,base:SLOW,grid}))
     .child(axis(`-${HISTORY} min`,`0-${max} ms · grid ${max/grid} ms`,"now"))
-    .child(legend([[LOSS,"Packet loss"],[UNMEASURED,"Not measured"]]).text_color(C.gray));
-   if(d.inet){
+    .child(h_flex().gap(u(6)).items_center()
+     .child(legend([[LOSS,"Packet loss"],[UNMEASURED,"Not measured"]]).flex_1().min_w(0).text_color(C.gray))
+     .child(button(u,"sys-net",this.net?"Turn off":"Turn on",(_,c)=>this.setNet(!this.net,c),{h:18,pad:[0,4],
+      tooltip:this.net?"Stop pinging the router and 1.1.1.1 and querying DNS":"Ping the router and 1.1.1.1 and query DNS once a minute"}).flex_none()));
+   if(!this.net)net.child(note("Probes are off: no ping or DNS query is sent."));
+   else if(d.inet){
     net.child(line(t1,"Router",d.gateway??"--",d.router,!blocked&&badOf(d.router)))
      .child(line(t2,"Internet","1.1.1.1",d.inet,badOf(d.inet)))
      .child(line(t3,"DNS",d.dnsServer??"--",d.dns,!d.dns||d.dns.loss>0||(d.dns.avg??0)>SLOW))
      .child(note(dx,dxBad));
     if(blocked)net.child(note("Router ping needs Local Network access for Herdr (System Settings > Privacy & Security)."));
    }
-   boxes.child(section("Network latency",lv.net[0],lv.net[1].join(" · ")||"every minute",net));
+   boxes.child(section("Network latency",lv.net[0],lv.net[1].join(" · ")||(this.net?"every minute":"off"),net));
 
    // 4. temperature
    boxes.child(section("Temperature",lv.temp[0],lv.temp[1].join(" · ")||(TP[d.thermPressure]??"Nominal"),d.cpuTemp!=null
