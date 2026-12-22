@@ -285,7 +285,7 @@ export default class Taskbar {
         { sep: true },
         { label: "Re&name...", act: { dialog: dialogs.renameTab(tab) } },
         { sep: true },
-        { label: "&Close", bold: true, shortcut: "Alt+F4", act: { run: ["tab.close", { id }] } },
+        { label: "&Close", bold: true, shortcut: "Alt+F4", act: { dialog: dialogs.closeTab(tab) } },
       ],
     });
   }
