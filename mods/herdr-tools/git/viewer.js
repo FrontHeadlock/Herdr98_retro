@@ -40,6 +40,9 @@ export default class Viewer {
     commands(cx, () => this.handle.focus(), (name, c) => this.act(name, c));
   }
 
+  // The block is closing: stop watching the repository. (close() is the window's own Close button.)
+  cleanup() { this.watch.stop(); }
+
   tick(cx) {
     if (!shown("diff")) return;
     if (appWindow()?.active === false && (this.idle = ((this.idle ?? 0) + 1) % 10) !== 1) return;

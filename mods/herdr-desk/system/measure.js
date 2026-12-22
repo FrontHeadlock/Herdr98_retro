@@ -141,7 +141,8 @@ const minute = (t) => Math.floor(t / 60000);
  * are known), last (start of the last main reading), soon (the last reading had nothing to compare its CPU
  * counters with), lastTemp, lastPing (ms), mainBusy, pingBusy, net (false: the person turned the probes off).
  * While the tab is in view: the quick readings every 15 s. Otherwise (another tab, the panel closed, the window
- * hidden) one quick reading a minute, so the temperature graph has no gap. The network probes
+ * hidden) only the temperature, once a minute, so its graph has no gap: nobody sees the CPU, memory, disk and
+ * program readings then, and they cost five more programs a run. They are read again the moment the tab shows. The network probes
  * run once a minute whatever is shown, for as long as the layout runs: a latency graph with holes for every
  * minute spent on another tab told nothing about those minutes. They are the one thing here that leaves the Mac
  * (pings to the router and 1.1.1.1, three DNS queries), so they can be turned off: then nothing is sent.
@@ -155,7 +156,7 @@ export function due(st, now) {
       // A clock set back leaves `last` in the future: that is due, not an hour's wait.
       const since = now - (st.last ?? 0);
       if (since >= wait || since < 0) main = jobs;
-    } else if (minute(now) !== minute(st.lastTemp ?? 0)) main = jobs;
+    } else if (minute(now) !== minute(st.lastTemp ?? 0)) main = ["temp"];
   }
   const ping = st.net !== false && !st.pingBusy && minute(now) !== minute(st.lastPing ?? 0);
   return { main, ping };

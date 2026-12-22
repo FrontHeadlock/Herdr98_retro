@@ -31,6 +31,12 @@ export default class DeskGit extends View {
     this.role?.init?.(pr, cx);
   }
 
+  // Herdr is closing this block: the role lets go of what it holds. It is cleanup() there, since close() is
+  // the diff window's and the dialogs' own Close.
+  close(cx) {
+    return this.role?.cleanup?.(cx);
+  }
+
   render(cx) {
     if (!this.role) return div().child(`desk-git: no role "${props()?.role}"`);
     return this.role.render(cx);

@@ -3,7 +3,7 @@
 // counters, compared with the reading before; vm_stat, sysctl, memory_pressure, ioreg for the Apple GPU, the Data
 // volume, ps for the top programs, and the temperature), the network probes (router and 1.1.1.1 ping, three DNS
 // queries to the Mac's DNS server), and once the model and volume names.
-// When (measure.js, due): the quick readings every 15 s while the System tab is in view, else once a minute; the
+// When (measure.js, due): the quick readings every 15 s while the System tab is in view, else only the temperature once a minute; the
 // network probes once a minute for as long as the layout runs, whatever tab is shown, so no graph has holes.
 // The probes are all that leaves the Mac, and the Network box has a button that turns them off (kept in the mod's
 // localStorage as net = "off"): then no ping or DNS query is sent and the box says so.

@@ -72,6 +72,10 @@ export default class Notepad {
       }
     });
   }
+  // The window is closing: write the draft now, as the 350 ms tick will not come again.
+  cleanup() {
+    if (this.pending) this.persist();
+  }
   tab() {
     return this.tabs[this.index];
   }
@@ -80,7 +84,8 @@ export default class Notepad {
     input.set_soft_wrap(this.wrap);
     let id = ++this.seq;
     while (this.tabs.some((t) => t.name === "Memo " + id)) id = ++this.seq;
-    const tab = { id, input, name: data.name || "Memo " + id, path: data.path || "", saved: data.saved ?? null };
+    // In a draft, `same` stands for "saved as it is shown": the text is then kept once (persist).
+    const tab = { id, input, name: data.name || "Memo " + id, path: data.path || "", saved: data.same ? data.text || "" : (data.saved ?? null) };
     this.tabs.push(tab);
     if (data.range) input.set_selected_range(data.range);
     input.on("change", (_, c) => {
@@ -96,13 +101,12 @@ export default class Notepad {
     setShared(DRAFT, {
       index: this.index,
       wrap: this.wrap,
-      tabs: this.tabs.map((t) => ({
-        name: t.name,
-        path: t.path,
-        saved: t.saved,
-        text: t.input.value(),
-        range: t.input.selected_range(),
-      })),
+      // The draft is plain text in Herdr's shared.json, rewritten as one types: a tab that is saved as it
+      // stands says so with `same` rather than holding its text a second time in `saved`.
+      tabs: this.tabs.map((t) => {
+        const text = t.input.value(), same = t.saved !== null && t.saved === text;
+        return { name: t.name, path: t.path, ...(same ? { same: true } : { saved: t.saved }), text, range: t.input.selected_range() };
+      }),
     });
   }
   activate(c) {

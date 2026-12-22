@@ -24,6 +24,12 @@ export default class Desk98 extends View {
     this.role?.init?.(pr, cx);
   }
 
+  // Herdr is closing this block (a layout switch, a reload, quitting): the role lets go of what it holds.
+  // The roles call it cleanup(), since close() is what some of them name their own Close button.
+  close(cx) {
+    return this.role?.cleanup?.(cx);
+  }
+
   render(cx) {
     if (!this.role) return div().child(`desk98: no role "${props()?.role}"`);
     return this.role.render(cx);

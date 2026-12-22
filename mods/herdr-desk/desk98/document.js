@@ -105,6 +105,12 @@ export default class Viewer {
     if (checking()) return;
     cx.timer.every(TICK_MS, (c) => this.tick(c));
   }
+  // The block is closing: stop watching the shown file's folder.
+  cleanup() {
+    this.watch?.cancel();
+    this.watch = null;
+    this.target = null;
+  }
   key(d, tab) {
     return d ? `${tab}|${d.on ?? ""}|${d.path}` : null;
   }

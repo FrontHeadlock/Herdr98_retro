@@ -1,5 +1,6 @@
 // Claude's monthly spend (~/.claude/spend/spend.py): a person's own script, so the panel runs it only after its
-// Spend option is set to On, and shows that option only where the script exists. Runs the real panel mod.
+// Spend option is set to On, and shows that option only where the script exists. Also the Alerts option, which
+// turns the tab row's usage toasts off. Runs the real panel mod.
 // tools/test.sh mods/herdr-tools/usage/spend.test.js
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -103,4 +104,14 @@ test("a result that arrives after Spend was turned off is not shown", async () =
   python()[0].settle(jsonResult({ spent: 99 }));
   await flush();
   assert.ok(!texts(view.render(host.cx)).includes("Monthly"));
+});
+
+test("the Alerts option turns the usage toasts off and on for the tab row (shared desk98.alerts)", async () => {
+  const view = await start();
+  assert.ok(texts(view.render(host.cx)).includes("Alerts:"));
+  assert.equal(host.shared.get("desk98.alerts"), undefined, "on unless turned off");
+  await click(view, "au-alerts-off~radio");
+  assert.equal(host.shared.get("desk98.alerts"), "off");
+  await click(view, "au-alerts-on~radio");
+  assert.equal(host.shared.get("desk98.alerts"), "on");
 });

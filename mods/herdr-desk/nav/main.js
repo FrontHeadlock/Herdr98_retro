@@ -2,12 +2,15 @@
 // panel-body stack, and a tab whose block the shown layout lacks is left out; × hides the whole space-tools column (layout.toggle:space-tools brings it back).
 // It also owns the usage toasts: every 15 s `usagebar notify --json` (every 60 s while the window is not presented:
 // minimized, covered, on another Space), posted with notify(); a click on one runs
-// `herdr-desk.open-usage`, which shows the Usage tab. usage-model.js is agent-usage's model.js, unchanged.
+// `herdr-desk.open-usage`, which shows the Usage tab. It asks less often when asking is pointless (poll.js): never
+// while the Usage tab's Alerts option is off, every 5 minutes while no agent is open or usagebar is not installed.
+// usage-model.js is the Usage tab's model.js (tools/shared-copies.mjs).
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, layout, agents, panes, exec, notify, nextCommand, readTextFile, home, appHome, window as appWindow } from "herdr";
+import { run, layout, agents, panes, exec, notify, nextCommand, readTextFile, home, appHome, window as appWindow, shared } from "herdr";
 import { openPanes, toastNotifications, usagebarCommand, checkedPaths } from "./usage-model.js";
+import { pollDue } from "./poll.js";
 import { C, unit, root, control, titleBar, windowTop, win98Icon } from "../w98.js";
 
 const ALL = [
@@ -42,6 +45,9 @@ export default class DeskNav extends View {
       openCommand: "herdr-desk.open-usage",
     };
     this.toastBusy = false;
+    // lastPoll: when it last asked; missingAt: when usagebar last could not be started (poll.js, pollDue).
+    this.lastPoll = 0;
+    this.missingAt = 0;
     cx.spawn(async () => {
       for (;;) {
         if ((await nextCommand()) === "open-usage") show("usage");
@@ -65,9 +71,14 @@ export default class DeskNav extends View {
       this.poll(c);
     });
   }
+  // Asks for toasts, unless that is pointless now: the toasts are off (the Usage tab's Alerts option, shared
+  // "desk98.alerts"), usagebar is not installed, or no agent is open (poll.js).
   poll(cx) {
     if (this.toastBusy) return;
+    const now = Date.now();
+    if (!pollDue({ alerts: shared("desk98.alerts") !== "off", agents: agents().length, last: this.lastPoll, missingAt: this.missingAt }, now)) return;
     this.toastBusy = true;
+    this.lastPoll = now;
     cx.spawn(async () => {
       try {
         const { command, args } = usagebarCommand(this.paths, [
@@ -77,8 +88,12 @@ export default class DeskNav extends View {
           JSON.stringify(openPanes(agents(), panes())),
         ]);
         const r = await exec(command, args, { on: null, timeout: 15000 });
+        // 127: /usr/bin/env found no such program.
+        this.missingAt = r.code === 127 ? Date.now() : 0;
         if (r.code === 0) for (const n of toastNotifications(JSON.parse(r.stdout).toasts, undefined, this.paths.openCommand)) notify(n);
       } catch {
+        // exec itself could not start it, or its answer was not JSON: no toasts this time, and no hurry to retry.
+        this.missingAt = Date.now();
       } finally {
         this.toastBusy = false;
       }

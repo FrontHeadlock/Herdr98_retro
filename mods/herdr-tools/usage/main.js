@@ -6,7 +6,8 @@
 // (`python3 -I ~/.claude/spend/spend.py --json`: a person's own script, so it runs only
 // after its Spend option, shown when the script is there, is set to On; a failure only
 // hides that card) and a usage history (~/.config/agent-usage/history.json: a sample every minute,
-// 48 h detailed, then hourly up to 30 d) drawn as a 1h/6h/24h/7d/30d trend: % used of the
+// 48 h detailed, then hourly up to 30 d; saved every 5 minutes and kept under 1 MiB,
+// ./history.js) drawn as a 1h/6h/24h/7d/30d trend: % used of the
 // window as a line, % used in each slot as bars, and the totals for the last hour, the
 // current window and the range. A rise nothing recorded (counted from the window's start)
 // is drawn lighter as an estimate (./trend.js).
@@ -22,7 +23,7 @@
 
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, layout, settings } from "herdr";
+import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, layout, settings, shared, setShared } from "herdr";
 import { C, unit, bevel, button, radio, statusBar, page, win98Icon } from "../w98.js";
 import {
   hostIconSpec, bandColors, fillWidth, windowTagWidth, quotaWindowRows, openPanes, groupAccounts, groupName, accountTitle, hint, percentWord,
@@ -31,6 +32,7 @@ import {
   usagebarCommand, checkedPaths, refusedText,
 } from "./model.js";
 import { RANGES, SLOTS, spanOf, slotLabel, usedPoints, usedBetween, slots as useSlots, line as useLine } from "./trend.js";
+import { SAMPLE_MS as HISTORY_SAMPLE_MS, SAVE_MS as HISTORY_SAVE_MS, serialize as historyText } from "./history.js";
 
 const VISIBLE_MS = 15000;
 const HIDDEN_EVERY = 4; // ticks: 60 s while hidden
@@ -74,8 +76,6 @@ function usageMeter(u, used, o) {
 // The monospace face of the user's terminal, for tags and code.
 const monoFont = () => settings().font_family ?? "JetBrains Mono";
 
-// A minute apart, so a burst of use shows when it happened; 48 h of them, then one an hour.
-const HISTORY_SAMPLE_MS = 60 * 1000, DETAIL_MS = 48 * 3600 * 1000, KEEP_MS = 30 * 24 * 3600 * 1000;
 // Trend colors: bars a sample saw, bars estimated across a gap nothing recorded, and no record at all.
 const EST = "#9c9cd8", NONE = "#e4e4e4", GRID = "#d8d8d8";
 const canPaint = () => typeof window !== "undefined" && Boolean(window) && typeof window.paint_path === "function";
@@ -90,7 +90,9 @@ export default class AgentUsage extends View {
     this.report = null; this.error = null; this.busy = false; this.updatedAt = null;
     this.all = localStorage.getItem("filter") === "all";
     this.compact = localStorage.getItem("view") === "compact";
-    this.watching = new Set(); this.watchedFiles = new Map(); this.fingerprints = new Map();
+    // watching: folder key -> { pending: the watchFolder call under way } of the loop that follows it;
+    // watchedFiles: parent folder -> its cache files; fingerprints: cache file -> the content last seen.
+    this.watching = new Map(); this.watchedFiles = new Map(); this.fingerprints = new Map();
     this.lastWatchRefresh = 0; this.watchTrailing = false; this.watchDeadline = 0;
     this.generation = 0; this.rerun = false; this.tick = 0;
     this.paths = { binary: `${home()}/.local/bin/usagebar`, configDir: `${home()}/.config/agent-usage` };
@@ -98,6 +100,8 @@ export default class AgentUsage extends View {
     this.range = localStorage.getItem("range") ?? "6h";
     this.graphTag = JSON.parse(localStorage.getItem("graphTag") ?? "{}");
     this.history = null; this.spend = null; this.spendAt = 0; this.spendBusy = false;
+    // historyDirty: samples the file does not hold yet; historySavedAt: when it was last written.
+    this.historyDirty = false; this.historySavedAt = 0; this.historySaving = null;
     // spendThere: the script exists (the Spend option shows); spendOn: the person said to run it.
     this.spendThere = false; this.spendOn = localStorage.getItem("spend") === "on";
     cx.spawn(async (cx) => { await this.loadHistory(); this.loadSpend(cx); });
@@ -179,53 +183,70 @@ export default class AgentUsage extends View {
     this.refresh(cx);
   }
 
-  // Parent folders of exact cache files, plus Codex sessions trees.
-  // A folder that can't be watched just leaves the timer in charge.
+  // Parent folders of exact cache files, plus Codex sessions trees: what this report names, and nothing a
+  // report before it named. A folder that can't be watched just leaves the timer in charge.
   watch(report, cx) {
     const files = Array.isArray(report?.watchFiles) ? report.watchFiles : [];
     const dirs = Array.isArray(report?.watchDirs) ? report.watchDirs : [];
-    const parents = new Set();
+    const groups = new Map();
     for (const file of files) {
       if (!file) continue;
       const parent = parentDir(file);
-      parents.add(parent);
-      const group = this.watchedFiles.get(parent) ?? new Set();
-      group.add(file);
-      this.watchedFiles.set(parent, group);
-      this.armFiles(parent, cx);
+      if (!groups.has(parent)) groups.set(parent, new Set());
+      groups.get(parent).add(file);
     }
-    for (const dir of dirs) {
-      if (dir && !parents.has(dir)) this.armDir(dir, cx);
-    }
+    const wanted = new Set(groups.keys());
+    for (const dir of dirs) if (dir && !groups.has(dir)) wanted.add(`dir:${dir}`);
+    for (const key of [...this.watching.keys()]) if (!wanted.has(key)) this.unwatch(key);
+    for (const file of [...this.fingerprints.keys()]) if (!groups.get(parentDir(file))?.has(file)) this.fingerprints.delete(file);
+    this.watchedFiles = groups;
+    for (const parent of groups.keys()) this.armFiles(parent, cx);
+    for (const dir of dirs) if (dir && !groups.has(dir)) this.armDir(dir, cx);
+  }
+
+  // Ends a folder's loop: it is no longer the one in `watching`, and its pending call is cancelled.
+  unwatch(key) {
+    const entry = this.watching.get(key);
+    this.watching.delete(key);
+    entry?.pending?.cancel?.();
+  }
+
+  // One loop per folder. It ends when the folder is let go (unwatch) and when the watch itself ends: a cancelled
+  // or reclaimed watchFolder answers [], which is not a change. Asking again at once would spin (a closed copy
+  // gets [] every time), so the loop stops and the next report arms the folder afresh.
+  follow(key, dir, cx, onChange, onStart) {
+    if (this.watching.has(key)) return;
+    const entry = { pending: null };
+    this.watching.set(key, entry);
+    const mine = () => this.watching.get(key) === entry;
+    cx.spawn(async (cx) => {
+      try {
+        if (onStart) await onStart(cx);
+        while (mine()) {
+          entry.pending = watchFolder(dir);
+          const paths = await entry.pending;
+          if (!mine() || (Array.isArray(paths) && !paths.length)) break;
+          await onChange(cx);
+        }
+      } catch { /* the folder can't be watched */ }
+      if (mine()) this.watching.delete(key);
+    });
   }
 
   armFiles(parent, cx) {
-    if (this.watching.has(parent)) return;
-    this.watching.add(parent);
-    cx.spawn(async (cx) => {
-      try {
-        await this.seedFingerprints(parent);
-        if (await this.fingerprintsChanged(parent)) this.requestWatchRefresh(cx);
-        for (;;) {
-          await watchFolder(parent);
-          if (await this.fingerprintsChanged(parent)) this.requestWatchRefresh(cx);
-        }
-      } catch { this.watching.delete(parent); }
-    });
+    const changed = async (cx) => { if (await this.fingerprintsChanged(parent)) this.requestWatchRefresh(cx); };
+    this.follow(parent, parent, cx, changed, async (cx) => { await this.seedFingerprints(parent); await changed(cx); });
   }
 
   armDir(dir, cx) {
-    const key = `dir:${dir}`;
-    if (this.watching.has(key)) return;
-    this.watching.add(key);
-    cx.spawn(async (cx) => {
-      try {
-        for (;;) {
-          await watchFolder(dir);
-          this.requestWatchRefresh(cx);
-        }
-      } catch { this.watching.delete(key); }
-    });
+    this.follow(`dir:${dir}`, dir, cx, (cx) => this.requestWatchRefresh(cx));
+  }
+
+  // The panel's block is going (or the app quits): let every folder go (Herdr cancels a closed copy's pending
+  // calls itself; this also keeps the loops from asking again) and save the samples the file lacks.
+  close() {
+    for (const key of [...this.watching.keys()]) this.unwatch(key);
+    return this.saveHistory();
   }
 
   async seedFingerprints(parent) {
@@ -253,7 +274,8 @@ export default class AgentUsage extends View {
     this.compact = compact; localStorage.setItem("view", compact ? "compact" : "full"); cx.notify();
   }
 
-  // ---- history: a sample every 5 min per account window, 48 h detailed, then one per hour up to 30 d
+  // ---- history: a sample every minute per account window, 48 h detailed, then one per hour up to 30 d.
+  // The samples are kept here and the file, which is rewritten whole, is saved every 5 minutes and on close.
 
   historyPath() { return `${this.paths.configDir}/history.json`; }
 
@@ -283,18 +305,23 @@ export default class AgentUsage extends View {
     }
     if (!added) return;
     h.at = now;
-    for (const [k, pts] of Object.entries(h.series)) {
-      const kept = [], hours = new Map();
-      for (const pt of pts) {
-        if (now - pt[0] > KEEP_MS) continue;
-        if (now - pt[0] <= DETAIL_MS) kept.push(pt);
-        else hours.set(Math.floor(pt[0] / 3600000), pt);
-      }
-      h.series[k] = [...hours.values(), ...kept].sort((a, b) => a[0] - b[0]);
-      if (!h.series[k].length) delete h.series[k];
-    }
-    const text = JSON.stringify(h), expected = this.historyText ?? null, path = this.historyPath();
-    writeTextFile(path, text, expected).then(() => { this.historyText = text; }, () => this.loadHistory());
+    this.historyDirty = true;
+    if (now - this.historySavedAt >= HISTORY_SAVE_MS) this.saveHistory();
+  }
+
+  // Writes the history when it holds samples the file does not. The text is thinned and kept under the size
+  // Herdr can read back (history.js). Another copy may have written since: then that file is read again rather
+  // than overwritten, and the samples of the last minutes are let go.
+  saveHistory() {
+    const h = this.history;
+    if (!h || !this.historyDirty || this.historySaving) return this.historySaving;
+    const text = historyText(h, Date.now()), expected = this.historyText ?? null;
+    this.historyDirty = false; this.historySavedAt = Date.now();
+    const saving = writeTextFile(this.historyPath(), text, expected)
+      .then(() => { this.historyText = text; }, () => this.loadHistory())
+      .then(() => { if (this.historySaving === saving) this.historySaving = null; });
+    this.historySaving = saving;
+    return saving;
   }
 
   // ---- Claude's monthly spend (optional)
@@ -494,6 +521,10 @@ export default class AgentUsage extends View {
         .child(opt("au-full", "Full", !this.compact, (cx) => this.setCompact(false, cx))).child(opt("au-compact", "Compact", this.compact, (cx) => this.setCompact(true, cx))))
       .child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Trend:"))
         .children(RANGES.map(([k]) => opt(`au-r-${k}`, k, this.range === k, (cx) => { this.range = k; localStorage.setItem("range", k); cx.notify(); }))))
+      // The usage toasts, which the tab row asks usagebar for (mods/herdr-desk/nav): off, it runs nothing.
+      .child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Alerts:"))
+        .child(opt("au-alerts-on", "On", shared("desk98.alerts") !== "off", (cx) => { setShared("desk98.alerts", "on"); cx.notify(); }))
+        .child(opt("au-alerts-off", "Off", shared("desk98.alerts") === "off", (cx) => { setShared("desk98.alerts", "off"); cx.notify(); })))
       // Only where ~/.claude/spend/spend.py exists: whether to run it for Claude's Monthly row.
       .when(this.spendThere, (el) => el.child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Spend:"))
         .child(opt("au-spend-off", "Off", !this.spendOn, (cx) => this.setSpend(false, cx))).child(opt("au-spend-on", "On (runs spend.py)", this.spendOn, (cx) => this.setSpend(true, cx))))), { pad: [4, 6], bg: C.face });

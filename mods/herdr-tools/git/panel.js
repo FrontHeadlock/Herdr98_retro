@@ -36,6 +36,9 @@ export default class Panel {
     commands(cx, null, null, (cmd, c) => this.command(cmd, c));
   }
 
+  // The block is closing: stop watching the repository.
+  cleanup() { this.watch.stop(); }
+
   // desk-git.pr:<number>, ask:<check|threads>, stage:<file>, unstage:<file> and commit, which only the Git tab answers.
   command(cmd, cx) {
     const s = this.state;

@@ -120,3 +120,19 @@ test("a probe under way when they are turned off is not shown", async () => {
   await flush();
   assert.ok(!shown(view).some((t) => t.startsWith("Internet ") || t.includes("Network loss")));
 });
+
+test("while another tab is shown it reads only the temperature, once a minute", async () => {
+  host.layout = layoutWith({ active: "usage" });
+  const view = new System();
+  view.init({}, host.cx);
+  for (let i = 0; i < 180; i++) {
+    await host.advance(1000);
+    for (const c of host.calls.filter((x) => !x.settled)) c.settle(jsonResult(jobs(c) === "ping" ? PING : { therm: 100, thermPressure: 0, cpuTemp: 44, time: "10:00:00", ms: 30 }));
+  }
+  assert.deepEqual([...new Set(runs("main").map(jobs))], ["temp"], "the CPU, memory and program readings ran out of sight");
+  assert.ok(runs("main").length <= 4, `${runs("main").length} readings in 3 minutes`);
+  // Shown again: the full reading comes at the next tick.
+  host.layout = layoutWith({ active: "desk" });
+  await host.advance(1000);
+  assert.equal(jobs(runs("main").at(-1)), "fast,temp,static");
+});
