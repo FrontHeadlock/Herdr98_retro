@@ -51,7 +51,7 @@ A terminal whose program failed is tagged "Error" in red, and a plain shell says
 root (column)
   desk-frame       18 px   herdr-desk  part frame
   screen (row, padding 8, gap 8; floats clippy: herdr-desk part base, role clippy)
-    space-rail     200 px
+    space-rail     200 px, at least 160; its right edge drags
       desk-spaces          herdr-desk  part desk98, role desktop, columns 2
       session-list         herdr-desk  part sessions
     work-area (row)
