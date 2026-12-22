@@ -263,9 +263,15 @@ Tests need Node 22.12 or later and nothing else:
 ```sh
 tools/test.sh                                        # all
 tools/test.sh mods/herdr-tools/usage/watch.test.js   # one file
+tools/test.sh tools/soak.js                          # a day of use in 30 s: programs run, redraws, memory
+tools/test.sh tools/update.js                        # an update from the commit before, then uninstall
 ```
 
-They load the real mods on a stand-in for Herdr (`tools/test-support/host-harness.js`) and draw every part, which `herdr-app check` cannot: it loads a mod without props, so no part is made. They check words, colors and what a click does, not where things sit. One test runs on macOS only. GitHub Actions runs the same command on every push.
+They load the real mods on a stand-in for Herdr (`tools/test-support/host-harness.js`) and draw every part, which `herdr-app check` cannot: it loads a mod without props, so no part is made. They check words, colors and what a click does, not where things sit. One test runs on macOS only.
+
+The stand-in has only what Herdr has: the names are in `tools/test-support/herdr-api.json`, read from Herdr's own API files by `node tools/herdr-api.mjs`. Run that when a test says Herdr has no such method and it does.
+
+GitHub Actions runs `tools/test.sh` for every pull request, the two longer runs after a merge, and once a week everything against the newest Herdr. That run also says when an original of the copies in `mods/` has a new release.
 
 ### The Skillshare panel
 
@@ -277,9 +283,9 @@ They load the real mods on a stand-in for Herdr (`tools/test-support/host-harnes
 
 This repository's own code is under the [MIT License](LICENSE). Parts of it come from others and keep their licenses:
 
-- `mods/herdr-desk/base`, and `taskbar.js`, `desktop.js`, `startmenu.js`, `dialogs.js` and `prefix.js` in `desk98`: the `win98` mod of [Herdr Desktop](https://github.com/herdrdev/herdr-app), Apache-2.0 (`licenses/herdr-app-Apache-2.0.txt`)
+- `mods/herdr-desk/base`, and `taskbar.js`, `desktop.js`, `startmenu.js`, `dialogs.js` and `prefix.js` in `desk98`: the `win98` mod of [Herdr Desktop](https://github.com/herdrdev/herdr-app) 0.1.21, changed, Apache-2.0 (`licenses/herdr-app-Apache-2.0.txt`)
 - `mods/herdr-tools/skills`: the Herdr panel of [skillshare](https://github.com/runkids/skillshare) v0.38.7, changed, MIT (`licenses/skillshare-MIT.txt`)
-- `mods/herdr-tools/usage`, `mods/herdr-desk/nav/usagebar.js` and `tools/test-support/host-harness.js`: [herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage), changed, MIT (`licenses/herdr-agent-usage-MIT.txt`)
+- `mods/herdr-tools/usage`, `mods/herdr-desk/nav/usagebar.js` and `tools/test-support/host-harness.js`: [herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage) v0.5.33, changed, MIT (`licenses/herdr-agent-usage-MIT.txt`)
 - `mods/herdr-tools/git`: see its `NOTICE` and `LICENSE-Apache-2.0.txt`
 - Fonts: Pixelated MS Sans Serif (CC BY-SA 3.0), PxPlus IBM VGA 8x16 (CC BY-SA 4.0), [Galmuri11](https://github.com/quiple/galmuri) v2.40.4 and [NeoDunggeunmo](https://github.com/neodgm/neodgm) v1.601 (SIL OFL 1.1). The texts are in `licenses/`
 

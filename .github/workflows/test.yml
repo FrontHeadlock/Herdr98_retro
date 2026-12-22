@@ -1,23 +1,61 @@
 name: test
 
+# A pull request runs the tests on what merging it would give. After the merge, the longer runs go over main itself.
+# Once a week everything runs against the newest Herdr, which can change while this repository does not.
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 22 * * 0" # Monday 07:17 in Seoul
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request takes the place of the run before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # The mods on a stand-in for Herdr, the scripts, and the files that are installed. Nothing to install: Node's own
+  # test runner. The System tab's one macOS-only test skips itself here.
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # The mods' pure logic and the usage panel under a test host. Nothing to install: Node's own test runner.
-      # The System tab's one macOS-only test skips itself here.
       - run: tools/test.sh
-      # Not yet: building the fonts. It needs the Latin originals in mods/herdr-desk/fonts/, which the
-      # repository does not hold yet (a Mac takes them from its Herdr's win98 mod); add `uv run --with fonttools python
-      # tools/build-fonts.py --out "$RUNNER_TEMP/fonts"` here once they are in.
+
+  # A day of use, and the update from the version before.
+  long:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: tools/test.sh tools/soak.js
+      - run: tools/test.sh tools/update.js
+
+  # The names the mods use, read again from the newest Herdr: one that is gone fails the tests. A newer original of
+  # what mods/ holds copies of is only said, as a warning.
+  newest-herdr:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node tools/herdr-api.mjs
+      - run: tools/test.sh
