@@ -1,16 +1,14 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex, Popover, Textarea, TextareaState, Input, InputState, ScrollHandle } from "gpui-base";
 import { run, spaces, checking, shared, setShared, readTextFile, writeTextFile, exec, settings, home } from "herdr";
-import { C, unit, root, win, button, control, field, well, icon, own, bevel } from "./kit.js";
+import { C, unit, root, win, button, control, field, well, icon, own, bevel } from "../base/kit.js";
 
 const APP = "desk98.notepad",
   DRAFT = "desk98.recovery",
   SIZE = "desk98.size";
-// Mac: notes live in ~/Desktop/docs/Notepad. The editor uses the MS-DOS pixel font (Fixedsys stand-in);
-// Herdr98 VGA and Herdr98 Sans carry pixel Hangul (fonts/).
+// Where notes are saved, and the font they are written in: the MS-DOS one, for Win98's Fixedsys.
 const DIR = home() + "/Desktop/docs/Notepad";
 const EDIT = "Herdr98 VGA";
-const fam = (_s) => "Herdr98 Sans";
 const basename = (p) => p.split("/").pop();
 const dirty = (t) => t.input.value() !== (t.saved ?? "");
 function stamp() {
@@ -357,7 +355,7 @@ export default class Notepad {
       };
     });
   }
-  popup(u, cx) {
+  popup(u) {
     const d = this.dialog;
     const box = v_flex().gap(u(9)).p(u(10));
     const actions = h_flex().justify_end().gap(u(5));
@@ -378,17 +376,16 @@ export default class Notepad {
         )
         .child(
           div()
-            .font_family(fam(d.names.join("")))
             .truncate()
             .child(d.names.join(", ")),
         );
       action(d.all ? "Save All" : "Save", (c) => this.start(c, d.all ? "all" : "save", d.all));
       action(d.all ? "Discard All" : "Discard", (c) => this.remove(c, d.all));
     } else if (d.kind === "replace") {
-      box.child(div().font_family(fam(d.path)).truncate().child(d.path));
+      box.child(div().truncate().child(d.path));
       action("Replace", (c) => this.accept(c));
     } else if (d.kind !== "error") {
-      box.child(field(u, Input.new(this.entry).w_full().h(u(20)).text_size(u(13)).font_family(fam(this.entry.value()))).h(u(26)));
+      box.child(field(u, Input.new(this.entry).w_full().h(u(20)).text_size(u(13))).h(u(26)));
       action("OK", (c) => this.accept(c));
     }
     if (this.error) box.child(div().text_color("#990000").truncate().tooltip(this.error).child(this.error));
@@ -490,7 +487,6 @@ export default class Notepad {
         .gap(u(6))
         .child(
           div()
-            .font_family(fam(t.name))
             .max_w(u(125))
             .truncate()
             .child((dirty(t) ? "*" : "") + t.name),
@@ -604,7 +600,7 @@ export default class Notepad {
     ];
     let body, status;
     if (this.busy) body = div().p(u(15)).child("Please wait...");
-    else if (this.dialog) body = this.popup(u, cx);
+    else if (this.dialog) body = this.popup(u);
     else {
       body = v_flex()
         .flex_1()
@@ -633,7 +629,6 @@ export default class Notepad {
           u,
           div()
             .truncate()
-            .font_family(fam(this.message))
             .child(
               this.busy
                 ? "Saving..."

@@ -10,11 +10,12 @@ import { Host, loadDefault, flush, texts } from "./host-harness.js";
 
 /** The layout of Herdr98_retro as far as the mods look at it: the right panel's stack and the document area. */
 export function deskLayout(active = "explorer") {
-  const block = (id, hidden = false) => ({ id, type: "block", hidden });
+  // As in the layout file: a shown block has no "hidden" at all.
+  const block = (id, hidden = false) => ({ id, type: "block", ...(hidden && { hidden }) });
   return { id: "root", type: "column", children: [
     { id: "screen", type: "row", children: [
       { id: "document-area", type: "row", children: [block("main"), block("markdown-viewer", true), block("git-diff", true)] },
-      { id: "space-tools", type: "column", hidden: false, children: [
+      { id: "space-tools", type: "column", children: [
         block("tool-nav"),
         { id: "panel-body", type: "stack", active, children: ["explorer", "desk", "skills", "usage", "git"].map((id) => block(id)) },
       ] },

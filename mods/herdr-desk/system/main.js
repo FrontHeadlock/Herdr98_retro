@@ -22,8 +22,8 @@
 
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { props, exec, layout } from "herdr";
-import { C, unit, bevel, button, group, progress, statusBar, page, win98Icon, missing } from "../w98.js";
+import { exec } from "herdr";
+import { C, unit, bevel, button, group, progress, statusBar, page, win98Icon, missing, findBlock, canPaint } from "../w98.js";
 import { noPython, pythonMissing } from "../python.js";
 import { SCRIPT, cpuPercent, due } from "./measure.js";
 
@@ -47,15 +47,6 @@ const ms = (v) => (v == null ? "--" : `${v < 10 ? v.toFixed(1) : Math.round(v)} 
 const mem = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
 const nice = (peak, steps) => steps.find((s) => s >= peak) ?? peak;
 const minute = (t) => Math.floor(t / 60000);
-const canPaint = () => typeof window !== "undefined" && Boolean(window) && typeof window.paint_path === "function";
-function find(n, id) {
-  if (n?.id === id) return n;
-  for (const c of n?.children ?? []) {
-    const f = find(c, id);
-    if (f) return f;
-  }
-  return null;
-}
 // Three colors that stay apart: navy, blue, olive.
 const tones = () => [C.navy, C.blue, C.mid];
 // And three line styles, for whoever cannot tell the colors apart: solid, dashed, dotted. STYLES: the chart's
@@ -115,7 +106,6 @@ function levels(d) {
 
 export default class SpaceDesk extends View {
   init(_, cx) {
-    this.mode = props()?.mode ?? "System";
     this.data = null;
     this.error = "";
     // missing: python3 cannot run here. Nothing is measured then until Refresh is pressed (python.js).
@@ -181,14 +171,13 @@ export default class SpaceDesk extends View {
     } catch { /* storage is full or off: the graphs start over after a restart */ }
   }
   closed() {
-    return Boolean(find(layout(), PANEL)?.hidden);
+    return Boolean(findBlock(PANEL)?.hidden);
   }
   shown() {
-    const l = layout();
-    if (find(l, PANEL)?.hidden) return false;
+    if (this.closed()) return false;
     // Only the tab matters: macOS reports the window as not visible whenever another app (a fullscreen game)
     // is in front, even on another display, and the panel then froze on its first reading.
-    return (find(l, STACK)?.active ?? "explorer") === "desk";
+    return (findBlock(STACK)?.active ?? "explorer") === "desk";
   }
   // One run of the script for these jobs. What it read is laid over what is already shown; only the fresh
   // readings go into the graphs. Out of view nothing is redrawn: showing the tab draws what was gathered.

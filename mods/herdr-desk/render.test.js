@@ -1,7 +1,6 @@
 // Every part and role of herdr-desk drawn on the test host. tools/test.sh mods/herdr-desk/render.test.js
 import { fileURLToPath } from "node:url";
 import { renderAll, deskLayout } from "../../tools/test-support/render-all.js";
-import { jsonResult } from "../../tools/test-support/host-harness.js";
 
 const README = "/home/user-1/work/README.md";
 // One space with one tab and one pane, an agent in it: what the taskbar, the desktop and Sessions list.
@@ -33,9 +32,6 @@ renderAll(fileURLToPath(new URL("./main.js", import.meta.url)), [
   { name: "desk98 desktop", props: { part: "desk98", role: "desktop", columns: 2 }, setup: oneTab, shows: ["My Computer", "Recycle Bin"] },
   { name: "desk98 window: a pane's title bar", props: { part: "desk98", role: "window", pane: "p1" }, setup: oneTab, shows: [/^DOS Prompt - /] },
   { name: "desk98 prefix: the Cmd+B bar", props: { part: "desk98", role: "prefix", overlay: "o1" }, shows: ["Cmd+B", "Split right"] },
-  { name: "base taskbar", props: { part: "base", role: "taskbar" }, setup: oneTab, shows: ["Start", "claude"] },
-  { name: "base desktop", props: { part: "base", role: "desktop" }, setup: oneTab, shows: ["My Computer", "Recycle Bin"] },
-  { name: "base window", props: { part: "base", role: "window", pane: "p1" }, setup: oneTab, shows: [/^DOS Prompt - /] },
   { name: "base menu", props: { part: "base", role: "menu", overlay: "o1", items: [{ label: "Programs", icon: "programs" }, { label: "Run...", icon: "run" }], parents: [] }, shows: ["Programs", "Run..."] },
   { name: "base mines", props: { part: "base", role: "mines" }, setup: (h) => h.shared.set("win98.apps", { mines: "open" }), shows: ["Mines"] },
   { name: "base sol", props: { part: "base", role: "sol" }, setup: (h) => h.shared.set("win98.apps", { sol: "open" }), shows: ["Solitaire", "Score: 0"] },

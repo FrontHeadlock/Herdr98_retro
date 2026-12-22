@@ -4,14 +4,13 @@
 // minimized, covered, on another Space), posted with notify(); a click on one runs
 // `herdr-desk.open-usage`, which shows the Usage tab. It asks less often when asking is pointless (poll.js): never
 // while the Usage tab's Alerts option is off, every 5 minutes while no agent is open or usagebar is not installed.
-// usage-model.js is the Usage tab's model.js (tools/shared-copies.mjs).
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, layout, agents, panes, exec, notify, nextCommand, readTextFile, home, appHome, window as appWindow, shared } from "herdr";
-import { openPanes, toastNotifications, usagebarCommand, checkedPaths } from "./usage-model.js";
+import { run, agents, panes, exec, notify, nextCommand, readTextFile, home, appHome, window as appWindow, shared } from "herdr";
+import { LOCAL_JSON, usagebarPaths, usagebarCommand, openPanes } from "./usagebar.js";
 import { pollDue } from "./poll.js";
-import { C, unit, root, control, titleBar, windowTop, win98Icon } from "../w98.js";
+import { C, unit, root, control, titleBar, windowTop, win98Icon, findBlock, own } from "../w98.js";
 
 const ALL = [
   ["Explorer", "explorer", "folder-open"],
@@ -28,22 +27,9 @@ const show = (child) => {
   run("layout.select", { stack: STACK, child });
   run("layout.show", { id: PANEL });
 };
-function find(n, id) {
-  if (n?.id === id) return n;
-  for (const c of n?.children ?? []) {
-    const f = find(c, id);
-    if (f) return f;
-  }
-  return null;
-}
 
 export default class DeskNav extends View {
   init(_, cx) {
-    this.paths = {
-      binary: `${home()}/.local/bin/usagebar`,
-      configDir: `${home()}/.config/agent-usage`,
-      openCommand: "herdr-desk.open-usage",
-    };
     this.toastBusy = false;
     // lastPoll: when it last asked; missingAt: when usagebar last could not be started (poll.js, pollDue).
     this.lastPoll = 0;
@@ -54,13 +40,9 @@ export default class DeskNav extends View {
       }
     });
     cx.spawn(async (c) => {
-      // The Usage tab says when local.json holds a path that is not taken (checkedPaths); here the default is just used.
-      try {
-        this.paths = {
-          ...checkedPaths(this.paths, JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}")).paths,
-          openCommand: "herdr-desk.open-usage",
-        };
-      } catch { /* no local.json, or not JSON: the defaults */ }
+      // The Usage tab says when local.json holds a path that is not taken; here the default is just used.
+      const local = await readTextFile(`${appHome()}/${LOCAL_JSON}`).catch(() => null);
+      this.paths = usagebarPaths(home(), local).paths;
       this.poll(c);
     });
     this.away = 0;
@@ -74,23 +56,19 @@ export default class DeskNav extends View {
   // Asks for toasts, unless that is pointless now: the toasts are off (the Usage tab's Alerts option, shared
   // "desk98.alerts"), usagebar is not installed, or no agent is open (poll.js).
   poll(cx) {
-    if (this.toastBusy) return;
+    if (this.toastBusy || !this.paths) return;
     const now = Date.now();
     if (!pollDue({ alerts: shared("desk98.alerts") !== "off", agents: agents().length, last: this.lastPoll, missingAt: this.missingAt }, now)) return;
     this.toastBusy = true;
     this.lastPoll = now;
     cx.spawn(async () => {
       try {
-        const { command, args } = usagebarCommand(this.paths, [
-          "notify",
-          "--json",
-          "--panes",
-          JSON.stringify(openPanes(agents(), panes())),
-        ]);
-        const r = await exec(command, args, { on: null, timeout: 15000 });
+        const args = ["notify", "--json", "--panes", JSON.stringify(openPanes(agents(), panes()))];
+        const r = await exec(...usagebarCommand(this.paths, args), { on: null, timeout: 15000 });
         // 127: /usr/bin/env found no such program.
         this.missingAt = r.code === 127 ? Date.now() : 0;
-        if (r.code === 0) for (const n of toastNotifications(JSON.parse(r.stdout).toasts, undefined, this.paths.openCommand)) notify(n);
+        if (r.code !== 0) return;
+        for (const { title, body, level } of JSON.parse(r.stdout).toasts ?? []) notify({ title, body, level, action: { name: "herdr-desk.open-usage" } });
       } catch {
         // exec itself could not start it, or its answer was not JSON: no toasts this time, and no hurry to retry.
         this.missingAt = Date.now();
@@ -103,12 +81,11 @@ export default class DeskNav extends View {
   // The shown tab stands 2 px taller and covers the page's top edge, so it reads as one piece with the page
   // that the panel mods draw below (w98.js page()).
   render() {
-    const stack = find(layout(), STACK),
+    const stack = findBlock(STACK),
       have = new Set((stack?.children ?? []).map((c) => c.id));
     const TABS = have.size ? ALL.filter((t) => have.has(t[1])) : ALL.slice(0, 4);
     const u = unit(),
       active = stack?.active ?? "explorer";
-    const own = (el) => el.on_mouse_down("left", (_, cx) => cx.stop_propagation());
     const tab = (name, id) => {
       const on = active === id,
         gap = (n) => div().flex_none().h(u(n));

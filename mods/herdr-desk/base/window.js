@@ -7,7 +7,7 @@ import { div } from "gpui-kit";
 import { panes, props, run, home } from "herdr";
 import { C, unit, root, titleBar, programIcon, icon, dosPath, openMenu } from "./kit.js";
 
-export function paneTitle(p) {
+function paneTitle(p) {
   if (!p) return "";
   if (p.mod) return p.title || p.mod;
   const prog = p.program;
@@ -17,8 +17,6 @@ export function paneTitle(p) {
 }
 
 export default class PaneWindow {
-  init() {}
-
   render(_cx) {
     const u = unit();
     const id = props()?.pane;

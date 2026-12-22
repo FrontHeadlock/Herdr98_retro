@@ -256,7 +256,7 @@ The originals have licenses (CC BY-SA and the SIL OFL) that one merged file coul
 
 There are two mods because Herdr decides for a whole mod whether it takes the keyboard. The tabs must; the taskbar and title bars must not. A block of the layout picks its part of a mod with `part`.
 
-Mods cannot import from each other, so three files are kept twice (`tools/shared-copies.mjs`). Edit the first of a pair, then run `node tools/sync-shared.mjs`; a test fails when they differ.
+Mods cannot import from each other, so two files are kept twice (`tools/shared-copies.mjs`). Edit the first of a pair, then run `node tools/sync-shared.mjs`; a test fails when they differ.
 
 Tests need Node 22.12 or later and nothing else:
 
@@ -277,9 +277,9 @@ They load the real mods on a stand-in for Herdr (`tools/test-support/host-harnes
 
 This repository's own code is under the [MIT License](LICENSE). Parts of it come from others and keep their licenses:
 
-- `mods/herdr-desk/base`, and `kit.js`, `taskbar.js`, `desktop.js` and `window.js` in `desk98`: the `win98` mod of [Herdr Desktop](https://github.com/herdrdev/herdr-app), Apache-2.0 (`licenses/herdr-app-Apache-2.0.txt`)
+- `mods/herdr-desk/base`, and `taskbar.js` and `desktop.js` in `desk98`: the `win98` mod of [Herdr Desktop](https://github.com/herdrdev/herdr-app), Apache-2.0 (`licenses/herdr-app-Apache-2.0.txt`)
 - `mods/herdr-tools/skills`: the Herdr panel of [skillshare](https://github.com/runkids/skillshare) v0.38.7, changed, MIT (`licenses/skillshare-MIT.txt`)
-- `mods/herdr-tools/usage`, `mods/herdr-desk/nav/usage-model.js` and `tools/test-support/host-harness.js`: [herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage), changed, MIT (`licenses/herdr-agent-usage-MIT.txt`)
+- `mods/herdr-tools/usage`, `mods/herdr-desk/nav/usagebar.js` and `tools/test-support/host-harness.js`: [herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage), changed, MIT (`licenses/herdr-agent-usage-MIT.txt`)
 - `mods/herdr-tools/git`: see its `NOTICE` and `LICENSE-Apache-2.0.txt`
 - Fonts: Pixelated MS Sans Serif (CC BY-SA 3.0), PxPlus IBM VGA 8x16 (CC BY-SA 4.0), [Galmuri11](https://github.com/quiple/galmuri) v2.40.4 and [NeoDunggeunmo](https://github.com/neodgm/neodgm) v1.601 (SIL OFL 1.1). The texts are in `licenses/`
 

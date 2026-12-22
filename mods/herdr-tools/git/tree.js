@@ -8,17 +8,17 @@
 // The main checkout and a locked worktree are never removed. What cannot be done is said in words, and the dialog
 // then only closes.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, shared, setShared, closeOverlay, checking } from "herdr";
-import { C, unit, root, field, bevel } from "../w98.js";
+import { C, unit, root, field, bevel, checkMark } from "../w98.js";
 import { frame, headline, fact, line, commitList, errorBox, buttons } from "./dialog.js";
 import { DONE, PIN, terminalsIn } from "./repo.js";
+import { plural } from "./git.js";
 import { writer, Moved } from "./write.js";
 
 const git = writer(exec);
 const base = (p) => String(p).split("/").filter(Boolean).pop() ?? String(p);
-const n = (count, one, many) => `${count} ${count === 1 ? one : many ?? `${one}s`}`;
 const inside = (path, folder) => path === folder || String(path).startsWith(`${folder}/`);
 
 export default class TreeDialog {
@@ -57,7 +57,7 @@ export default class TreeDialog {
       if (this.gone === null) return this.error ? { text: "" } : null;
       if (!this.gone.length) return { text: "No worktree has lost its folder: there is nothing to forget.", calm: true };
       const lone = this.gone.find((t) => t.only.count);
-      if (lone) return { text: `${n(lone.only.count, "commit")} of ${base(lone.path)} ${lone.only.count === 1 ? "is" : "are"} on no branch and would be lost. Give them one first, in a terminal: git branch <name> ${lone.sha.slice(0, 7)}` };
+      if (lone) return { text: `${plural(lone.only.count, "commit")} of ${base(lone.path)} ${lone.only.count === 1 ? "is" : "are"} on no branch and would be lost. Give them one first, in a terminal: git branch <name> ${lone.sha.slice(0, 7)}` };
       return { text: "", ok: true };
     }
     const t = this.info;
@@ -66,10 +66,10 @@ export default class TreeDialog {
     if (t.main) return { text: "This is the repository's main checkout: it is not removed here." };
     if (t.prunable) return { text: "Its folder is already gone. Use Forget on its row instead." };
     if (t.locked) return { text: "This worktree is locked. Unlock it in a terminal first (git worktree unlock)." };
-    if (t.only.count) return { text: `${n(t.only.count, "commit is", "commits are")} on no branch here and would be lost. Give them one first, in a terminal: git branch <name> ${t.sha.slice(0, 7)}` };
+    if (t.only.count) return { text: `${plural(t.only.count, "commit is", "commits are")} on no branch here and would be lost. Give them one first, in a terminal: git branch <name> ${t.sha.slice(0, 7)}` };
     const open = terminalsIn(t.path, p.on);
-    if (open) return { text: `${n(open, "terminal is", "terminals are")} in this folder. Close ${open === 1 ? "it" : "them"} first: an agent whose folder is deleted under it breaks.` };
-    if (t.changed.length) return { text: `${n(t.changed.length, "uncommitted change")} would be lost. Commit ${t.changed.length === 1 ? "it" : "them"}, or discard ${t.changed.length === 1 ? "it" : "them"} in a terminal, then try again.` };
+    if (open) return { text: `${plural(open, "terminal is", "terminals are")} in this folder. Close ${open === 1 ? "it" : "them"} first: an agent whose folder is deleted under it breaks.` };
+    if (t.changed.length) return { text: `${plural(t.changed.length, "uncommitted change")} would be lost. Commit ${t.changed.length === 1 ? "it" : "them"}, or discard ${t.changed.length === 1 ? "it" : "them"} in a terminal, then try again.` };
     return { text: "", ok: true };
   }
 
@@ -86,7 +86,7 @@ export default class TreeDialog {
           gone = done.name;
         } else if (p.kind === "prune") {
           const gone = await git.pruneTrees(p.root, p.on);
-          text = `Forgot ${n(gone.length, "worktree")} whose ${gone.length === 1 ? "folder was" : "folders were"} gone`;
+          text = `Forgot ${plural(gone.length, "worktree")} whose ${gone.length === 1 ? "folder was" : "folders were"} gone`;
         } else {
           const done = await git.removeTree(p.root, p.on, p.path);
           text = `Removed the worktree ${base(done.path)}${done.branch ? `; branch ${done.branch} stays` : ""}`;
@@ -122,9 +122,8 @@ export default class TreeDialog {
     let body;
     if (branch) {
       const b = this.b, only = b?.only ?? { count: 0, commits: [] }, can = Boolean(b?.found) && !b.held;
-      const tick = svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(C.text);
       const box = h_flex().id("gt-lose").flex_none().h(u(17)).gap(u(5)).items_center().cursor_pointer()
-        .child(bevel(u, "field", div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(this.lose, (e) => e.child(tick)), { pad: [1, 1], bg: C.white }).flex_none())
+        .child(bevel(u, "field", div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(this.lose, (e) => e.child(checkMark(u))), { pad: [1, 1], bg: C.white }).flex_none())
         .child(div().child(`Delete it and lose ${only.count === 1 ? "this commit" : `these ${only.count} commits`}`))
         .on_click((_e, c) => { if (!this.busy) this.lose = !this.lose; c.notify(); });
       body = v_flex().p(u(10)).gap(u(7))
@@ -133,14 +132,14 @@ export default class TreeDialog {
         .child(fact(u, "Tip", b?.sha ? b.sha.slice(0, 7) : b ? "" : "..."))
         .when(can && only.count === 0, (e) => e.child(line(u, "Every commit on it is also on another branch, a tag or a remote: nothing is lost.")))
         .when(can && only.count > 0, (e) => e
-          .child(line(u, `${n(only.count, "commit is", "commits are")} on no other branch, tag or remote, and would be lost:`, true))
+          .child(line(u, `${plural(only.count, "commit is", "commits are")} on no other branch, tag or remote, and would be lost:`, true))
           .child(commitList(u, "gt-only", only.commits, only.count, ""))
           .child(box))
         .when(Boolean(this.note), (e) => e.child(line(u, this.note, true)));
     } else if (prune) {
       const gone = this.gone ?? [];
       body = v_flex().p(u(10)).gap(u(7))
-        .child(headline(u, gone.length ? `Forget ${n(gone.length, "worktree")}?` : "Forget lost worktrees", "their folders are already gone; nothing on disk is deleted, the branches stay"))
+        .child(headline(u, gone.length ? `Forget ${plural(gone.length, "worktree")}?` : "Forget lost worktrees", "their folders are already gone; nothing on disk is deleted, the branches stay"))
         .child(fact(u, "Folder", `${p.root}${p.on ? `  (on ${p.on})` : ""}`))
         .when(gone.length > 0, (e) => e.child(rows("gt-gone", gone.map((g) => [null, `${base(g.path)}${g.branch ? ` (${g.branch})` : ""}   ${g.path}`]), C.dim)));
     } else {
@@ -151,7 +150,7 @@ export default class TreeDialog {
         .child(fact(u, "Branch", t ? (t.branch ?? (t.detached ? "(detached HEAD)" : "")) : "..."))
         .when(changed.length > 0, (e) => e.child(line(u, "Not committed in it:")).child(rows("gt-changed", changed.map((c) => [c.code, c.path]), C.warnText)))
         .when(block?.ok && ignored.length > 0, (e) => e
-          .child(line(u, `Deleted with the folder, and in no commit (${n(ignored.length, "ignored entry", "ignored entries")}):`, true))
+          .child(line(u, `Deleted with the folder, and in no commit (${plural(ignored.length, "ignored entry", "ignored entries")}):`, true))
           .child(rows("gt-ignored", ignored.map((x) => [null, x]), C.dim)));
     }
     body = body

@@ -6,7 +6,7 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, run, shared, setShared, placement } from "herdr";
-import { C, ASSETS, unit, root, button, label, sfx, own } from "./kit.js";
+import { C, ASSETS, unit, root, sfx, own } from "./kit.js";
 
 const TIPS = [
   "It looks like you're herding agents.\n\nDid you know? Ctrl+Esc opens the Start menu.",

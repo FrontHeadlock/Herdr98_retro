@@ -3,6 +3,13 @@
 // Herdr Desktop's shipped Changes mod (Apache-2.0, see NOTICE).
 // Nothing here touches the app, so it runs under `node --test` (git.test.mjs).
 
+/** The last part of a path. */
+export const base = (path) => String(path).split("/").pop();
+/** "1 commit", "2 commits"; `many` for a plural of its own. */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The last line of an error: git's own reason, after whatever it printed before. */
+export const lastLine = (e) => String(e?.message ?? e).split("\n").filter(Boolean).pop() ?? "";
+
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie): the folder watch would see it,
 // and every refresh would start the next one.
 export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false", "-c", "core.quotePath=false"];

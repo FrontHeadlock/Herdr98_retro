@@ -13,21 +13,20 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
 import { exec, run, shared, setShared, checking, window as appWindow } from "herdr";
-import { C, unit, root, bevel, button, field, statusBar, titleBar, control, win98Icon } from "../w98.js";
+import { C, unit, root, bevel, button, field, statusBar, titleBar, control, win98Icon, mono } from "../w98.js";
 import { OPEN, FULL, VIEWED, DIFF_BLOCK, scan, latest, fileDiff, commitFiles, commitDiff, shown, commands, Follow } from "./repo.js";
 import * as diff from "./diff.js";
-import { fileKey, isViewed, setViewed, neighbor, nextUnviewed, stageOf } from "./git.js";
+import { base, fileKey, isViewed, setViewed, neighbor, nextUnviewed, stageOf } from "./git.js";
 import { writer } from "./write.js";
 
 const git = writer(exec);
 
 // Added and removed lines, and the changed words inside them.
-const ADD = "#dcffdc", DEL = "#ffdcdc", ADD_MARK = "#9ee89e", DEL_MARK = "#ff9f9f", GREEN = "#005000";
-const base = (p) => String(p).split("/").pop();
+const ADD = "#dcffdc", DEL = "#ffdcdc", ADD_MARK = "#9ee89e", DEL_MARK = "#ff9f9f";
 // What tells one request from another: the repository, the commit (none: what is not committed) and the file.
 const keyOf = (r) => (r?.path ? JSON.stringify([r.on ?? null, r.root, r.commit?.sha ?? null, r.path]) : null);
-// The fixed-width font: [family, size, line height, character width], in the skin's pixels.
-const type = () => ["Herdr98 VGA", 16, 16, 8];
+// The fixed-width font, in Win98 pixels.
+const [MONO, SIZE, LINE] = mono(), CHAR = 8;
 
 export default class Viewer {
   init(_p, cx) {
@@ -162,8 +161,8 @@ export default class Viewer {
   }
 
   // One row of the diff. Line numbers before and after, the sign, then the text in pieces where words changed.
-  row(r, u, t) {
-    const [, , lh, cw] = t, h = u(lh), gutter = u(this.digits * cw + 6);
+  row(r, u) {
+    const h = u(LINE), gutter = u(this.digits * CHAR + 6);
     if (r.kind === "hunk" || r.kind === "gap") {
       const text = r.kind === "gap" ? `... ${r.count} unchanged ${r.count === 1 ? "line" : "lines"} ...` : `@@ -${r.old} +${r.next} @@ ${r.note ?? ""}`;
       return div().w_full().h(h).flex_none().px(u(6)).truncate().bg(C.light).text_color(C.dim).child(text);
@@ -177,7 +176,7 @@ export default class Viewer {
       : h_flex().flex_none().children(r.pieces.map((p) => div().flex_none().whitespace_nowrap().when(p.mark, (e) => e.bg(mark)).child(p.text)));
     return h_flex().w_full().h(h).flex_none().when(r.kind === "+", (e) => e.bg(ADD)).when(r.kind === "-", (e) => e.bg(DEL))
       .child(num(r.old)).child(num(r.next).border_r(u(1)).border_color(C.light))
-      .child(div().flex_none().w(u(cw * 2)).h_full().flex().justify_center().text_color(r.kind === "+" ? GREEN : r.kind === "-" ? C.warnText : C.dim).child(r.kind === " " ? " " : r.kind))
+      .child(div().flex_none().w(u(CHAR * 2)).h_full().flex().justify_center().text_color(r.kind === "+" ? C.okText : r.kind === "-" ? C.warnText : C.dim).child(r.kind === " " ? " " : r.kind))
       .child(text);
   }
 
@@ -185,7 +184,7 @@ export default class Viewer {
     const u = unit();
     if (checking()) return root(u, div().size_full().bg(C.face));
     if (keyOf(shared(OPEN) ?? null) !== this.reqKey) cx.timer.after(1, (c) => this.retarget(c));
-    const s = this.state, f = this.file, req = this.req, t = type(), full = shared(FULL) === true;
+    const s = this.state, f = this.file, req = this.req, full = shared(FULL) === true;
     const files = s?.files ?? [], seen = files.filter((x) => this.viewed(x)).length, done = this.viewed(f);
     const btn = (id, label, fn, o = {}) => button(u, `gd-${id}`, label, (_e, c) => { fn(c); c.notify(); }, { h: 22, pad: [0, 6], ...o }).flex_none();
     const bar = h_flex().flex_none().gap(u(2)).px(u(2)).py(u(2)).items_center()
@@ -206,12 +205,12 @@ export default class Viewer {
     else if (!f) body = message(req.commit ? `${req.path} was not changed by commit ${req.commit.sha.slice(0, 7)}.` : `${req.path} has no changes now: it matches HEAD.`);
     else if (!this.rows.length) body = message(this.doc?.note ?? "Nothing to show.");
     else {
-      const [fam, size, lh, cw] = t, rows = this.rows, list = `gd-rows-${this.seq}`;
-      const width = u(2 * (this.digits * cw + 6) + cw * 2 + this.wide * cw + 16);
-      body = div().size_full().min_h(0).relative().bg(C.white).font_family(fam).text_size(u(size)).line_height(`${u(lh)}px`).text_color(C.text)
+      const rows = this.rows, list = `gd-rows-${this.seq}`;
+      const width = u(2 * (this.digits * CHAR + 6) + CHAR * 2 + this.wide * CHAR + 16);
+      body = div().size_full().min_h(0).relative().bg(C.white).font_family(MONO).text_size(u(SIZE)).line_height(`${u(LINE)}px`).text_color(C.text)
         .child(div().id(`gd-x-${this.seq}`).size_full().overflow_x_scrollbar()
-          .child(div().w_full().min_w(width).h_full().child(v_virtual_list(list, rows.length, u(lh), (i) => String(i),
-            (range) => rows.slice(range.start, range.end).map((r) => this.row(r, u, t))).size_full())))
+          .child(div().w_full().min_w(width).h_full().child(v_virtual_list(list, rows.length, u(LINE), (i) => String(i),
+            (range) => rows.slice(range.start, range.end).map((r) => this.row(r, u))).size_full())))
         .child(Scrollbar.vertical(list).viewport_from_layout().absolute().inset_0());
     }
     const note = this.doc?.note && this.rows.length ? div().flex_none().px(u(4)).py(u(2)).text_color(C.warnText).child(this.doc.note) : null;

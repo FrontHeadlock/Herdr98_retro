@@ -74,7 +74,7 @@ root (column)
 
 ## Watch out
 
-- Mods cannot import from each other, so three files are kept twice (`tools/shared-copies.mjs`). Change the first of a pair and run `node tools/sync-shared.mjs`.
+- Mods cannot import from each other, so two files are kept twice (`tools/shared-copies.mjs`). Change the first of a pair and run `node tools/sync-shared.mjs`.
 - Everything is drawn in whole Win98 pixels: multiply by `unit()`, never write a px size of your own, or bevels blur at other zooms.
 - `#808080` text on `#c0c0c0` is 2.2:1. Secondary text is `#404040`, warnings `#800000`; gray, red and olive are for fills and borders.
 - `herdr-app check` loads the two mods without props, so no part is made: it finds syntax errors only. `tools/test.sh` draws every part.

@@ -24,14 +24,14 @@
 
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, layout, settings, shared, setShared } from "herdr";
-import { C, unit, bevel, button, radio, statusBar, page, win98Icon, hatch, missing } from "../w98.js";
+import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, shared, setShared } from "herdr";
+import { C, unit, bevel, button, radio, statusBar, page, win98Icon, hatch, missing, findBlock, canPaint } from "../w98.js";
 import {
-  hostIconSpec, bandColors, fillWidth, windowTagWidth, quotaWindowRows, openPanes, groupAccounts, groupName, accountTitle, hint, percentWord,
+  hostIconSpec, quotaWindowRows, groupAccounts, groupName, accountTitle, hint, percentWord,
   shareLine, accountShareLines, apiWindowParts, apiModelsText, noDataText, metaText, calloutParts, compactName, compactPlaceholder,
-  lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, errorText, missingUsagebar,
-  usagebarCommand, checkedPaths, refusedText,
+  lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, missingUsagebar, refusedText, clock,
 } from "./model.js";
+import { LOCAL_JSON, usagebarPaths, usagebarCommand, openPanes } from "./usagebar.js";
 import { RANGES, SLOTS, spanOf, slotLabel, usedPoints, usedBetween, slots as useSlots, line as useLine } from "./trend.js";
 import { SAMPLE_MS as HISTORY_SAMPLE_MS, SAVE_MS as HISTORY_SAVE_MS, serialize as historyText } from "./history.js";
 
@@ -39,22 +39,13 @@ const VISIBLE_MS = 15000;
 const HIDDEN_EVERY = 4; // ticks: 60 s while hidden
 const WATCH_DEBOUNCE_MS = 3000;
 
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
 function shown() {
-  const root = layout(), panel = find(root, "space-tools"), body = find(root, "panel-body");
-  return Boolean(panel && !panel.hidden && body?.active === "usage");
+  const panel = findBlock("space-tools");
+  return Boolean(panel) && !panel.hidden && findBlock("panel-body")?.active === "usage";
 }
 
 function parentDir(file) {
-  const i = Math.max(String(file).lastIndexOf("/"), String(file).lastIndexOf("\\"));
+  const i = String(file).lastIndexOf("/");
   return i <= 0 ? String(file) : String(file).slice(0, i);
 }
 // Every quota bar shows what is USED and its text what is LEFT, whichever way the report counts
@@ -74,13 +65,8 @@ function usageMeter(u, used, o) {
     .child(div().h_full().w(`${pct.toFixed(1)}%`).bg(o.color ?? C.navy));
 }
 
-// The monospace face of the user's terminal, for tags and code.
-const monoFont = () => settings().font_family ?? "JetBrains Mono";
-
 // Trend colors: bars a sample saw, bars estimated across a gap nothing recorded, and no record at all.
 const EST = "#9c9cd8", NONE = "#e4e4e4", GRID = "#d8d8d8";
-const canPaint = () => typeof window !== "undefined" && Boolean(window) && typeof window.paint_path === "function";
-const clock = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const pctText = (v) => `${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1)}%`;
 const SPEND_EVERY_MS = 5 * 60 * 1000;
 const spendScript = () => `${home()}/.claude/spend/spend.py`;
@@ -96,8 +82,8 @@ export default class AgentUsage extends View {
     this.watching = new Map(); this.watchedFiles = new Map(); this.fingerprints = new Map();
     this.lastWatchRefresh = 0; this.watchTrailing = false; this.watchDeadline = 0;
     this.generation = 0; this.rerun = false; this.tick = 0;
-    this.paths = { binary: `${home()}/.local/bin/usagebar`, configDir: `${home()}/.config/agent-usage` };
-    this.configNote = ""; // what local.json held that was not taken (model.js, checkedPaths)
+    this.paths = usagebarPaths(home(), null).paths;
+    this.configNote = ""; // what local.json held that was not taken
     this.range = localStorage.getItem("range") ?? "6h";
     this.graphTag = JSON.parse(localStorage.getItem("graphTag") ?? "{}");
     this.history = null; this.spend = null; this.spendAt = 0; this.spendBusy = false;
@@ -106,11 +92,8 @@ export default class AgentUsage extends View {
     // spendThere: the script exists (the Spend option shows); spendOn: the person said to run it.
     this.spendThere = false; this.spendOn = localStorage.getItem("spend") === "on";
     cx.spawn(async (cx) => {
-      try {
-        const local = JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}");
-        const checked = checkedPaths(this.paths, local);
-        this.paths = checked.paths; this.configNote = refusedText(checked.refused);
-      } catch { /* no local.json, or not JSON: the defaults */ }
+      const { paths, refused } = usagebarPaths(home(), await readTextFile(`${appHome()}/${LOCAL_JSON}`).catch(() => null));
+      this.paths = paths; this.configNote = refusedText(refused);
       // After the paths are known: the history is in the folder local.json names, not always the default one.
       await this.loadHistory();
       this.loadSpend(cx);
@@ -125,11 +108,6 @@ export default class AgentUsage extends View {
     cx.timer.every(WATCH_DEBOUNCE_MS, (cx) => this.pumpWatch(cx));
   }
 
-  usagebar(args) {
-    const { command, args: argv } = usagebarCommand(this.paths, args);
-    return exec(command, argv);
-  }
-
   // A filter change invalidates a collect. A slow same-selection refresh still
   // publishes, then the single queued rerun runs from finally.
   refresh(cx) {
@@ -139,9 +117,9 @@ export default class AgentUsage extends View {
     const wantAll = this.all;
     const panesArg = JSON.stringify(openPanes(agents(), panes()));
     cx.spawn(async (cx) => {
-      let stale = () => token !== this.generation || wantAll !== this.all;
+      const stale = () => token !== this.generation || wantAll !== this.all;
       try {
-        const r = await this.usagebar(["collect", "--format", "v1", ...(wantAll ? ["--all"] : []), "--panes", panesArg]);
+        const r = await exec(...usagebarCommand(this.paths, ["collect", "--format", "v1", ...(wantAll ? ["--all"] : []), "--panes", panesArg]));
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `usagebar exited ${r.code}`);
         const report = JSON.parse(r.stdout);
         if (report.version !== 1) throw new Error(`unsupported usagebar report version ${report.version}`);
@@ -154,7 +132,7 @@ export default class AgentUsage extends View {
         if (stale()) return;
         // Not installed is said as that, in place of the list; anything else is an error in its own words.
         this.missing = missingUsagebar(e?.message ?? e, this.paths.binary, home());
-        this.error = this.missing ? null : errorText(e?.message ?? e, this.paths.binary, home());
+        this.error = this.missing ? null : String(e?.message ?? e);
       } finally {
         this.busy = false;
         if (this.rerun) this.refresh(cx);
@@ -399,9 +377,9 @@ export default class AgentUsage extends View {
       .child(div().w(u(46)).flex_none().text_right().truncate().child(reset ?? ""));
   }
 
-  hostIcon(u, family, size = 16) {
+  hostIcon(u, family) {
     const f = hostIconSpec(family);
-    return f.tint ? svg(f.icon).w(u(size)).h(u(size)).flex_none().text_color(C.text) : image(f.icon).w(u(size)).h(u(size)).flex_none();
+    return f.tint ? svg(f.icon).w(u(16)).h(u(16)).flex_none().text_color(C.text) : image(f.icon).w(u(16)).h(u(16)).flex_none();
   }
 
   // The trend of one window: % used as a line (0-100, the current window's start marked), % used per slot as
@@ -563,7 +541,7 @@ export default class AgentUsage extends View {
     }
     if ((this.report?.lowCachePanes ?? []).length) list.child(div().text_color(C.warnText).child(lowCacheText(this.report)));
     const footer = h_flex().gap(u(3)).items_center()
-      .child(statusBar(u, [this.busy ? "Refreshing..." : footerText(this.updatedAt, this.busy, VISIBLE_MS)]).flex_1().min_w(0))
+      .child(statusBar(u, [this.busy ? "Refreshing..." : footerText(this.updatedAt, VISIBLE_MS)]).flex_1().min_w(0))
       .child(btn("au-update", "Update...", false, () => exec("open", ["https://github.com/senna-lang/herdr-agent-usage/releases"]).catch(() => { /* no browser came up */ }), { h: 19, tooltip: "herdr-agent-usage releases" }));
     return page(u, v_flex().id("agent-usage").size_full().min_h(0).p(u(6)).gap(u(5)).track_focus(this.handle)
       .on_mouse_down("left", () => this.handle.focus())

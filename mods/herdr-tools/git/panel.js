@@ -5,12 +5,12 @@
 // Reads only. It reads while it is on screen and Herdr is the active app: when the folder watch reports a change
 // (local repositories), and every 10 s.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, shared, setShared, checking, window as appWindow } from "herdr";
-import { C, unit, button, field, group, radio, statusBar, page, win98Icon } from "../w98.js";
+import { C, unit, button, group, radio, statusBar, page, win98Icon, own, checkMark } from "../w98.js";
 import { OPEN, VIEWED, PIN, VIEW, DIFF_BLOCK, location, findRoot, scan, latest, shown, hasBlock, commands, Follow } from "./repo.js";
-import { totals, branchLine, fileKey, isViewed, setViewed } from "./git.js";
+import { base, totals, branchLine, fileKey, isViewed, setViewed } from "./git.js";
 import { HistoryView, BranchesView, fileRow, openTree } from "./views.js";
 import { PullsView } from "./pulls.js";
 import { ChangesView } from "./changes.js";
@@ -20,11 +20,6 @@ const VIEWS = [["changes", "Changes"], ["history", "History"], ["branches", "Bra
 const view = () => (VIEWS.some((v) => v[0] === shared(VIEW)) ? shared(VIEW) : "changes");
 
 const MOST_ROWS = 400;
-const GREEN = "#005000";
-const base = (p) => String(p).split("/").pop();
-// The mark in a ticked box: Win98's check.
-const tick = (u, color) => svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(color);
-const dir = (p) => { const i = String(p).lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i + 1); };
 
 export default class Panel {
   init(_p, cx) {
@@ -144,7 +139,6 @@ export default class Panel {
     // The first frame, and a tab shown again after a while: read now rather than at the next tick.
     if (this.locKey === null) cx.timer.after(1, (c) => this.tick(c));
     const s = this.state && this.state.root === this.root ? this.state : null, files = s?.files ?? [], marks = shared(VIEWED) ?? {}, open = shared(OPEN);
-    const own = (el) => el.on_mouse_down("left", (_e, c) => c.stop_propagation());
     const viewed = (f) => isViewed(marks, fileKey(s.on, s.root, f.path), f);
     const seen = s ? files.filter(viewed).length : 0;
     const t = totals(files), pinned = Boolean(shared(PIN)?.cwd), v = view();
@@ -190,7 +184,7 @@ export default class Panel {
         const box = own(div().id(`git-v-${id}`).flex_none().w(u(11)).h(u(11)).border(u(1)).border_color(sel ? C.white : C.dark).bg(sel ? C.navy : C.white)
           .flex().items_center().justify_center().text_color(sel ? C.white : C.text)
           .tooltip(done ? "Viewed: click to clear" : "Mark as viewed")
-          .when(done, (e) => e.child(tick(u, sel ? C.white : C.text)))
+          .when(done, (e) => e.child(checkMark(u, sel ? C.white : C.text)))
           .on_click((_e, c) => { this.toggle(f); c.notify(); }));
         return fileRow(u, `git-f-${id}`, f, { sel, done, box, tail, onClick: (_e, c) => { this.open(f); c.notify(); } });
       };
@@ -198,7 +192,7 @@ export default class Panel {
       parts.push(...this.changes.render(u, s, { row, most: MOST_ROWS, note, refresh: (c) => this.read(c) }));
       bar.child(button(u, "git-next", "Next unviewed", (_e, c) => { const f = files.find((x) => !viewed(x)); if (f) this.open(f); c.notify(); }, { h: 22, pad: [0, 6], disabled: !s || seen >= files.length }).flex_none())
         .child(div().flex_1())
-        .when(Boolean(s && files.length), (e) => e.child(div().flex_none().text_color(GREEN).child(`+${t.add}`)).child(div().flex_none().text_color(C.warnText).child(`-${t.del}`)));
+        .when(Boolean(s && files.length), (e) => e.child(div().flex_none().text_color(C.okText).child(`+${t.add}`)).child(div().flex_none().text_color(C.warnText).child(`-${t.del}`)));
       if (s) count = `${s.total} changed, ${seen} viewed`;
     } else if (v === "history") {
       const h = this.history;

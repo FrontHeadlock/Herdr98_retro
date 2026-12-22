@@ -15,13 +15,12 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
-  props, closeOverlay, run, shared, setShared, terminals, spaces, agents, updates, hc, layout, openOverlay, home, settings,
+  props, closeOverlay, run, shared, setShared, terminals, spaces, agents, updates, hc, layout, openOverlay, settings,
 } from "herdr";
 import {
-  C, ASSETS, FONT, DOS, unit, root, win, bevel, button, field, well, label, plain, icon, programIcon, sfx, perform, etch,
-  scale, gradient, openDialog, dosPath, setApp,
+  C, ASSETS, DOS, unit, root, win, bevel, button, field, well, label, icon, programIcon, sfx, perform, etch,
+  scale, gradient, openDialog, userName,
 } from "./kit.js";
-import { userName } from "./taskbar.js";
 
 const KIND_TITLE = {
   run: "Run",
@@ -60,7 +59,7 @@ export default class Dialog {
       const hist = shared("win98.run") ?? [];
       this.text = hist[0] ?? "";
     }
-    if (this.kind === "confirm" || this.kind === "message") sfx(p.icon === "error" ? "chord" : p.icon === "question" ? "ding" : "ding");
+    if (this.kind === "confirm" || this.kind === "message") sfx(p.icon === "error" ? "chord" : "ding");
     if (this.kind === "shutdown" || this.kind === "logoff") sfx("ding");
     if ((this.kind === "prompt" && p.machines) || this.kind === "network")
       cx.spawn(async (cx) => {

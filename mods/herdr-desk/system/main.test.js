@@ -12,11 +12,11 @@ const MAIN = {
   ticks: [100, 50, 1000, 0], ramTotal: 16 * GB, pressure: 1, ramApp: 4 * GB, ramWired: 2 * GB, ramComp: GB, ramUsed: 7 * GB, memFree: 55,
   swapTotal: 0, swapUsed: 0, gpuUse: GB, gpuAlloc: 2 * GB, gpuBusy: 3, diskTotal: 500 * GB, diskUsed: 200 * GB, diskFree: 300 * GB,
   procs: { cpu: [{ n: "Terminal", v: 1.5, c: 1 }], mem: [{ n: "Finder", v: 300, c: 1 }] },
-  therm: 100, thermLevel: 0, thermPressure: 0, cpuTemp: 45, model: "Mac16,8", chip: "Apple M4 Pro", vol: "Macintosh HD", time: "10:00:00", ms: 108,
+  therm: 100, thermPressure: 0, cpuTemp: 45, model: "Mac16,8", chip: "Apple M4 Pro", vol: "Macintosh HD", time: "10:00:00", ms: 108,
 };
 const PING = {
-  gateway: "192.168.0.1", dnsServer: "192.168.0.53", router: { loss: 0, avg: 2, max: 3, jit: 1 },
-  inet: { loss: 100, avg: null, max: null, jit: null }, dns: { loss: 0, avg: 5, max: 6 }, time: "10:00:01", ms: 1100,
+  gateway: "192.168.0.1", dnsServer: "192.168.0.53", router: { loss: 0, avg: 2, max: 3 },
+  inet: { loss: 100, avg: null, max: null }, dns: { loss: 0, avg: 5, max: 6 }, time: "10:00:01", ms: 1100,
 };
 
 let System;
@@ -179,7 +179,7 @@ test("in the box the readings stay black and only the values that are wrong are 
 });
 
 test("a slow network is a warning: olive with black letters, and the slow value is the bold one", async () => {
-  const slow = { ...PING, inet: { loss: 0, avg: 40, max: 250, jit: 30 } };
+  const slow = { ...PING, inet: { loss: 0, avg: 40, max: 250 } };
   const tree = (await startWith(slow)).render(host.cx);
   const marks = flagged(tree);
   assert.deepEqual(marks.map(words), ["! Network: Router is fine, internet is bad: the line or the ISP", "! Network latency Slow"]);
@@ -189,7 +189,7 @@ test("a slow network is a warning: olive with black letters, and the slow value 
 });
 
 test("with nothing wrong the box says so in one quiet line and nothing is flagged", async () => {
-  const fine = { ...PING, inet: { loss: 0, avg: 12, max: 20, jit: 2 } };
+  const fine = { ...PING, inet: { loss: 0, avg: 12, max: 20 } };
   const tree = (await startWith(fine)).render(host.cx);
   assert.deepEqual(flagged(tree).map(words), []);
   assert.ok(texts(tree).includes("Network looks normal"));
@@ -200,7 +200,7 @@ test("with nothing wrong the box says so in one quiet line and nothing is flagge
 
 const NAVY = "#000080", BLUE = "#1084d0";
 test("the probes differ by line style as well as color, in the chart and beside their readings", async () => {
-  const fine = { ...PING, inet: { loss: 0, avg: 12, max: 20, jit: 2 } };
+  const fine = { ...PING, inet: { loss: 0, avg: 12, max: 20 } };
   const tree = (await startWith(fine)).render(host.cx);
   const strokes = all(tree).map((n) => n.attrs.paint).filter((p) => p && [NAVY, BLUE, OLIVE].includes(p.color));
   assert.deepEqual(strokes.map((p) => [p.color, p.dash]), [[NAVY, null], [BLUE, [6, 3]], [OLIVE, [2, 3]]]);

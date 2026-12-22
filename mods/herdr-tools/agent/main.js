@@ -8,18 +8,15 @@
 // running. It also shows how much of its 5-hour limit each picked agent has used, read from the Usage panel's
 // collector, and warns near the limit; the warning does not stop a start. What the choices mean is in plan.js.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Textarea, TextareaState, Input, InputState } from "gpui-base";
 import { spaces, focused, home, appHome, knownAgents, exec, run, readTextFile, closeOverlay, checking, props } from "herdr";
-import { C, unit, root, bevel, button, field, radio, titleBar, control, win98Icon, font } from "../w98.js";
+import { C, unit, root, bevel, button, field, radio, titleBar, control, win98Icon, font, own, checkMark } from "../w98.js";
 import { expand, tilde, folders, jobs, summaryAll, usageLines } from "./plan.js";
 import { worktrees, treesRoot, treePath, branchFor } from "./worktree.js";
-import { checkedPaths } from "../usage/model.js";
+import { LOCAL_JSON, usagebarPaths, usagebarCommand } from "../usage/usagebar.js";
 
 const wt = worktrees(exec);
-// What the dialog calls Herdr's tabs and spaces.
-const words = () => ({ tab: "tab", space: "space", path: "Folder" });
-const tick = (u) => svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(C.text);
 const sleep = (cx, ms) => new Promise((r) => cx.timer.after(ms, () => r()));
 
 export default class NewAgent extends View {
@@ -52,9 +49,8 @@ export default class NewAgent extends View {
         try { this.treesRoot = treesRoot(await readTextFile(`${appHome()}/settings.json`), home()); } catch (e) { this.treesError = String(e?.message ?? e); }
         // The limits, as the Usage panel reads them. Without its collector the dialog just says nothing about them.
         try {
-          let paths = { binary: `${home()}/.local/bin/usagebar`, configDir: `${home()}/.config/agent-usage` };
-          try { paths = checkedPaths(paths, JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}")).paths; } catch { /* no local.json, or not JSON: the defaults */ }
-          const r = await exec("/usr/bin/env", [`HERDR_PLUGIN_CONFIG_DIR=${paths.configDir}`, paths.binary, "collect", "--format", "v1", "--all"], { on: null, timeout: 8000 });
+          const { paths } = usagebarPaths(home(), await readTextFile(`${appHome()}/${LOCAL_JSON}`));
+          const r = await exec(...usagebarCommand(paths, ["collect", "--format", "v1", "--all"]), { on: null, timeout: 8000 });
           if (r.code === 0) this.report = JSON.parse(r.stdout);
         } catch { /* no usagebar, or an answer that is not JSON: no limits are shown */ }
         c.notify();
@@ -178,7 +174,7 @@ export default class NewAgent extends View {
   }
 
   render() {
-    const u = unit(), w = words(), h = this.on ? "" : home();
+    const u = unit(), h = this.on ? "" : home();
     if (checking()) return root(u, div().size_full());
     const label = (text) => div().flex_none().w(u(52)).pt(u(2)).child(text);
     const row = (text, el) => h_flex().flex_none().gap(u(6)).items_start().child(label(text)).child(el);
@@ -186,10 +182,9 @@ export default class NewAgent extends View {
       const f = field(u, Input.new(state).w_full().h(u(17)).px(u(2)).bg(C.white).text_color(C.text), { pad: [1, 1] }).h(u(23));
       return grow ? f.flex_1().min_w(0) : f;
     };
-    const box = (on, off) => bevel(u, "field", div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(Boolean(on), (e) => e.child(tick(u))), { pad: [1, 1], bg: off ? C.face : C.white }).flex_none();
+    const box = (on, off) => bevel(u, "field", div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(Boolean(on), (e) => e.child(checkMark(u))), { pad: [1, 1], bg: off ? C.face : C.white }).flex_none();
     const check = (id, on, text, onClick, off = false) => {
-      let c = h_flex().id(id).flex_none().h(u(17)).gap(u(5)).items_center().child(box(on, off)).child(div().when(off, (e) => e.text_color(C.disabled)).child(text))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+      let c = own(h_flex().id(id).flex_none().h(u(17)).gap(u(5)).items_center().child(box(on, off)).child(div().when(off, (e) => e.text_color(C.disabled)).child(text)));
       if (!off) c = c.on_click((_e, cx) => { onClick(); this.error = ""; cx.notify(); });
       return c;
     };
@@ -237,16 +232,16 @@ export default class NewAgent extends View {
       .when(several && !(this.tree && canTree) && Boolean(this.repo), (e) => e.child(div().text_color(C.warnText).child("They will change the same files in one folder. Give each a worktree to keep their work apart.")));
 
     const place = v_flex().flex_1().min_w(0).gap(u(2));
-    const spaceName = this.space ? (this.space.name === "~" ? "Home" : this.space.name || `this ${w.space}`) : "";
-    if (this.space) place.child(radio(u, "na-place-tab", `${several ? `A new ${w.tab} each` : `A new ${w.tab}`} in ${spaceName}`, this.place === "tab", (_e, c) => { this.place = "tab"; c.notify(); }));
+    const spaceName = this.space ? (this.space.name === "~" ? "Home" : this.space.name || "this space") : "";
+    if (this.space) place.child(radio(u, "na-place-tab", `${several ? "A new tab each" : "A new tab"} in ${spaceName}`, this.place === "tab", (_e, c) => { this.place = "tab"; c.notify(); }));
     const asSpace = this.place === "space" || !this.space;
     place.child(h_flex().gap(u(6)).items_center()
-      .child(radio(u, "na-place-space", several ? (this.tree && canTree ? `A new ${w.space} each` : `Together in a new ${w.space}`) : `A new ${w.space}`, asSpace, (_e, c) => { this.place = "space"; c.notify(); }))
+      .child(radio(u, "na-place-space", several ? (this.tree && canTree ? "A new space each" : "Together in a new space") : "A new space", asSpace, (_e, c) => { this.place = "space"; c.notify(); }))
       .when(asSpace, (e) => e.child(input(this.name))));
 
     const form = this.form();
     const ready = picked.length > 0 && Boolean(typed) && !(this.tree && canTree && !this.branch.value().trim());
-    const foot = this.busy ? this.doing || "Starting..." : ready ? `${summaryAll(form, spaceName, h, w)}.` : !picked.length ? "Choose an agent." : this.tree && canTree ? "Type a branch name for the worktree." : "Choose a folder.";
+    const foot = this.busy ? this.doing || "Starting..." : ready ? `${summaryAll(form, spaceName, h)}.` : !picked.length ? "Choose an agent." : this.tree && canTree ? "Type a branch name for the worktree." : "Choose a folder.";
     const body = v_flex().p(u(10)).gap(u(8))
       .child(h_flex().flex_none().gap(u(10)).items_center()
         .child(win98Icon(u, "dos", 32))
@@ -254,13 +249,13 @@ export default class NewAgent extends View {
           .child(div().text_color(C.dim).child(`${several ? "Each runs" : "It runs"} in a terminal of its own${this.on ? ` on ${this.on}` : ""}; the message is the first thing ${several ? "each" : "it"} is told.`))))
       .child(row("Agent", v_flex().flex_1().min_w(0).gap(u(2)).child(agents)
         .children(limits.map((l) => div().flex_none().text_color(l.warn ? C.warnText : C.dim).child(l.text)))))
-      .child(row(w.path, v_flex().flex_1().min_w(0).gap(u(3))
+      .child(row("Folder", v_flex().flex_1().min_w(0).gap(u(3))
         .child(input(this.folder))
         .when(this.list.length > 0, (e) => e.child(field(u, picks, { pad: [1, 1] }).flex_none().h(u(Math.min(4, this.list.length) * 16 + 4))))))
       .child(row("Worktree", treeBox))
       .child(row("Message", field(u, Textarea.new(this.task).size_full().font_family(font()).text_size(u(11)).line_height(`${u(14)}px`).text_color(C.text).bg(C.white), { pad: 3 }).flex_1().min_w(0).h(u(84))))
       .child(row("Open as", place))
-      .child(row("", check("na-bg", this.background, `Start in the background: stay on the ${w.tab} I am looking at`, () => { this.background = !this.background; })))
+      .child(row("", check("na-bg", this.background, `Start in the background: stay on the tab I am looking at`, () => { this.background = !this.background; })))
       .when(Boolean(this.error), (e) => e.child(div().flex_none().text_color(C.warnText).child(this.error)))
       .child(div().flex_none().text_color(C.dim).child(foot))
       .child(h_flex().flex_none().gap(u(6)).items_center().justify_end()

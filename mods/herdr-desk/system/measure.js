@@ -58,8 +58,8 @@ def procs():
  nc=os.cpu_count() or 1; top=lambda i:sorted(agg.items(),key=lambda kv:-kv[1][i])[:3]
  out['procs']={'cpu':[{'n':n,'v':round(a[0]/nc,1),'c':a[2]} for n,a in top(0)],'mem':[{'n':n,'v':round(a[1]/1024),'c':a[2]} for n,a in top(1)]}
 def temp():
- th=sh('/usr/bin/pmset','-g','therm'); lim=re.search(r'CPU_Speed_Limit\s*=\s*(\d+)',th); lvl=re.search(r'[Tt]hermal [Ww]arning [Ll]evel\s*=\s*(\d+)',th)
- out['therm']=int(lim[1]) if lim else 100; out['thermLevel']=int(lvl[1]) if lvl else 0
+ th=sh('/usr/bin/pmset','-g','therm'); lim=re.search(r'CPU_Speed_Limit\s*=\s*(\d+)',th)
+ out['therm']=int(lim[1]) if lim else 100
  try:
   cf=ctypes.CDLL('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'); io=ctypes.CDLL('/System/Library/Frameworks/IOKit.framework/IOKit'); V=ctypes.c_void_p
   cf.CFStringCreateWithCString.restype=V; cf.CFStringCreateWithCString.argtypes=[V,ctypes.c_char_p,ctypes.c_uint32]; cf.CFNumberCreate.restype=V; cf.CFNumberCreate.argtypes=[V,ctypes.c_int,V]
@@ -78,7 +78,7 @@ def temp():
    ev=io.IOHIDServiceClientCopyEvent(x,15,0,0) if ('tdie' in name or name.startswith('pACC') or name.startswith('eACC')) else None
    t=io.IOHIDEventGetFloatValue(ev,15<<16) if ev else None
    if t is not None and 0<t<130: dies.append(t)
-  if dies: out['cpuTemp']=round(max(dies),1); out['cpuTempAvg']=round(sum(dies)/len(dies),1)
+  if dies: out['cpuTemp']=round(max(dies),1)
  except Exception: pass
  tp=re.search(r'(\d+)\s*$',sh('/usr/bin/notifyutil','-g','com.apple.system.thermalpressurelevel').strip()); out['thermPressure']=int(tp[1]) if tp else None
 def one(h):
@@ -86,8 +86,8 @@ def one(h):
  try: pr=subprocess.run(['/sbin/ping','-n','-q','-c','5','-i','0.2','-t','3',h],capture_output=True,text=True,timeout=8); r=pr.stdout
  except Exception: r=''; pr=None
  if pr is not None and 'sendto' in pr.stderr and ' 0 packets received' in r: return {'blocked':True,'loss':100.0}
- l=re.search(r'([\d.]+)% packet loss',r); a=re.search(r'= [\d.]+/([\d.]+)/([\d.]+)/([\d.]+)',r)
- return {'loss':float(l[1]) if l else 100.0,'avg':float(a[1]) if a else None,'max':float(a[2]) if a else None,'jit':float(a[3]) if a else None}
+ l=re.search(r'([\d.]+)% packet loss',r); a=re.search(r'= [\d.]+/([\d.]+)/([\d.]+)/',r)
+ return {'loss':float(l[1]) if l else 100.0,'avg':float(a[1]) if a else None,'max':float(a[2]) if a else None}
 # One A-record query, answered with no error: its time in ms, else None.
 def dnsq(server,name):
  q=struct.pack('>HHHHHH',random.randrange(65536),0x0100,1,0,0,0)+b''.join(bytes([len(l)])+l.encode() for l in name.split('.'))+b'\0'+struct.pack('>HH',1,1)

@@ -10,13 +10,14 @@
 // tray: agents, the speaker, the clock. It also owns the layout's key
 // commands ("herdr-desk.<command>" in keys.json) and plays the startup sound.
 
-import { div, svg, image } from "gpui-kit";
+import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { focused, layout, checking, spaces, panes, agents, run, shared, setShared, nextCommand, exec, layouts, home, settings, openOverlay, closeOverlay } from "herdr";
+import { focused, layout, checking, spaces, panes, agents, run, shared, setShared, nextCommand, exec, layouts, settings, openOverlay, closeOverlay } from "herdr";
 import {
-  C, ASSETS, unit, root, bevel, button, etch, grip, icon, programIcon, sfx, apps, setApp, label, own,
-  fitLayout, openMenu, openDialog, openAgent, dither, perform,
-} from "./kit.js";
+  C, unit, root, bevel, button, etch, grip, icon, programIcon, sfx, apps, setApp, label, own,
+  fitLayout, openMenu, openDialog, openAgent, dither, perform, userName,
+} from "../base/kit.js";
+import { findBlock } from "../w98.js";
 import { syncDocument } from "./document.js";
 
 const NOTEPAD = "desk98.notepad";
@@ -68,12 +69,6 @@ async function appAge() {
   } catch {
     return null;
   }
-}
-
-export function userName() {
-  const h = home() ?? "";
-  const n = h.split(/[\\/]/).filter(Boolean).pop() ?? "User";
-  return n.charAt(0).toUpperCase() + n.slice(1);
 }
 
 export default class Taskbar {
@@ -577,7 +572,7 @@ export default class Taskbar {
   }
 }
 
-export function closeTabAsk(s, tab) {
+function closeTabAsk(s, tab) {
   return {
     title: "Close Tab",
     icon: "warning",
@@ -603,17 +598,6 @@ export function closeSpaceAsk(s) {
 
 // Screen commands only touch the outer columns, never the active tab or its panes.
 // (Ported from the Windows Herdr-win98 build, F2 and F3 of its win98-Layout-Desc.)
-
-/** The layout node with that id, searched through the whole tree, or null. */
-function node(n, id) {
-  if (!n) return null;
-  if (n.id === id) return n;
-  for (const c of n.children ?? []) {
-    const f = node(c, id);
-    if (f) return f;
-  }
-  return null;
-}
 
 // 1: both columns · 2: tools only (Explorer picked) · 3: sessions only · 4: neither.
 function showScreen(n) {
@@ -665,7 +649,7 @@ function prefixAction(key, target) {
   const pane = target.pane;
   const p = panes().find((x) => x.pane === pane && x.tab === f.tab && x.terminal);
   if (!p || f.pane !== pane || f.shown) return;
-  const main = node(layout(), "main");
+  const main = findBlock("main");
   if (!main || main.hidden) return;
   if (key === "%" || key === '"') return run("pane.split", { pane, direction: key === "%" ? "right" : "down" });
   if (["left", "right", "up", "down"].includes(key)) return run("pane.go", { direction: key });

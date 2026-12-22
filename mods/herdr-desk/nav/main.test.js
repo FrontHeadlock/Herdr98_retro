@@ -67,3 +67,10 @@ test("alerts turned off: nothing is run, and turning them on asks again", async 
   await run(15000);
   assert.equal(host.count("notify"), 1);
 });
+
+test("a toast is posted, and a click on it opens the Usage tab", async () => {
+  host.agents = () => [agent];
+  await start();
+  await run(0, jsonResult({ version: 1, toasts: [{ providerId: "claude", title: "Session limit", body: "20% remaining", level: "warning" }] }));
+  assert.deepEqual(host.nativeNotifies, [{ title: "Session limit", body: "20% remaining", level: "warning", action: { name: "herdr-desk.open-usage" } }]);
+});

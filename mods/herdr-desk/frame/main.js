@@ -7,7 +7,7 @@
 import {View,div} from "gpui-kit";
 import {h_flex} from "gpui-base";
 import {spaces,layout,run,settings,window as appWindow} from "herdr";
-import {C,unit,root,gradient,control,win98Icon} from "../w98.js";
+import {C,unit,root,gradient,control,win98Icon,own} from "../w98.js";
 
 export default class DeskFrame extends View{
  render(){
@@ -17,7 +17,6 @@ export default class DeskFrame extends View{
   const zoom=Number(settings()?.zoom)||1;
   // Three 12 px buttons 20 px apart from traffic_lights x: about 60 px, plus a little air.
   const room=lights?((l?.traffic_lights?.[0]??8)+64)/zoom:u(3);
-  const own=el=>el.on_mouse_down("left",(_,cx)=>cx.stop_propagation());
   const buttons=own(h_flex().relative().flex_none().items_center().gap(0)
    .child(control(u,"frame-min","min",()=>run("window.minimize",{}),"Minimize"))
    .child(control(u,"frame-max",max?"restore":"max",()=>run("window.maximize",{}),max?"Restore":"Maximize"))

@@ -1,5 +1,5 @@
 // Herdr 98's drawing kit: Windows 98 colors, bevels, buttons, title bars,
-// menus' bits and sounds, shared by every role of the win98 mod.
+// menus' bits and sounds, shared by the parts desk98 and base.
 //
 // Pixels: Win98 is drawn in whole device pixels. `unit()` gives u(n): n Win98
 // pixels in layout px, so a 1 px bevel stays one crisp pixel at any zoom
@@ -7,7 +7,7 @@
 
 import { div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { settings, shared, setShared, playSound, run, layout, openOverlay, closeOverlay, exec, window as appWindow } from "herdr";
+import { settings, shared, setShared, playSound, run, layout, openOverlay, exec, focused, home, window as appWindow } from "herdr";
 
 export const C = {
   face: "#c0c0c0",
@@ -24,7 +24,6 @@ export const C = {
   inactive: "#808080",
   inactive2: "#b5b5b5",
   inactiveText: "#c0c0c0",
-  desktop: "#008080",
   tip: "#ffffe1",
   select: "#000080",
   selectText: "#ffffff",
@@ -33,23 +32,20 @@ export const C = {
   dim: "#404040",
 };
 
-export const FONT = "Pixelated MS Sans Serif";
-export const DOS = "PxPlus IBM VGA 8x16";
+const FONT = "Herdr98 Sans"; // MS Sans Serif + Galmuri11 Hangul (fonts/)
+export const DOS = "Herdr98 VGA"; // VGA 8x16 + NeoDunggeunmo Hangul (fonts/)
 export const ASSETS = "mods/herdr-desk/base";
 
 // ---- pixels
 
-export function scale() {
-  const k = shared("win98.scale");
-  return k === 2 ? 2 : 1;
-}
+/** Large Fonts: every Win98 pixel is drawn twice as big. */
+export const scale = () => (shared("win98.scale") === 2 ? 2 : 1);
+
+const zoom = () => Number(settings()?.zoom) || 1;
 
 export function unit() {
-  const z = Number(settings()?.zoom) || 1;
-  const k = scale() / z;
-  const u = (n) => n * k;
-  u.k = k;
-  return u;
+  const k = scale() / zoom();
+  return (n) => n * k;
 }
 
 // ---- text
@@ -57,7 +53,7 @@ export function unit() {
 /** A label in the Win98 font. `&File` underlines the F (its access key). */
 export function label(text, o = {}) {
   const s = String(text ?? "");
-  const amp = o.noAccess ? -1 : s.indexOf("&");
+  const amp = s.indexOf("&");
   let el;
   if (amp >= 0 && amp < s.length - 1) {
     el = h_flex().flex_none();
@@ -72,9 +68,8 @@ export function label(text, o = {}) {
   return el;
 }
 
-export function plain(text) {
-  return String(text ?? "").replace(/&(.)/, "$1");
-}
+/** A label's text without the & of its access key. */
+const plain = (text) => String(text ?? "").replace(/&(.)/, "$1");
 
 /** The root of every role: Win98 font, size and text color. */
 export function root(u, el) {
@@ -91,8 +86,6 @@ const BEVEL = {
   field: [[C.hi, C.shadow], [C.light, C.dark]],
   well: [[C.hi, C.shadow]],
   bump: [[C.shadow, C.hi]],
-  dent: [[C.hi, C.shadow]],
-  thin: [[C.shadow, C.hi]],
   flat: [],
 };
 
@@ -115,8 +108,7 @@ export function bevel(u, kind, content, o = {}) {
     .pl(u(pad[1]))
     .pr(u(pad[1]));
   if (o.bg) inner = inner.bg(o.bg);
-  if (o.center) inner = inner.items_center().justify_center();
-  if (o.id && held && o.shift !== false)
+  if (o.id && held)
     inner = inner.id(`${o.id}~c`).active((s) => s.pt(u(pad[0] + 1)).pb(u(Math.max(0, pad[0] - 1))).pl(u(pad[1] + 1)).pr(u(Math.max(0, pad[1] - 1))));
   inner = inner.child(content);
   let el = inner;
@@ -197,8 +189,8 @@ export function gradient(from, to, angle = 90) {
 }
 
 /** A layer that fills its parent with a 1 px dither (Win98's checked buttons). */
-export function dither(u, color = C.hi) {
-  return window.paint_path(RECT(), Background.checkerboard(color, Math.max(1, u(1) * (Number(settings()?.zoom) || 1)))).absolute().top(0).left(0).size_full();
+export function dither(u) {
+  return window.paint_path(RECT(), Background.checkerboard(C.hi, Math.max(1, u(1) * zoom()))).absolute().top(0).left(0).size_full();
 }
 
 // ---- icons
@@ -242,8 +234,8 @@ export function control(u, id, kind, onClick, tooltip) {
 
 /**
  * A window's title bar. o: { id, title, icon (element), active, controls:
- * [[kind, onClick, tooltip]], onDouble, onRight, drag (true: presses go to
- * the window/float under it) }.
+ * [[kind, onClick, tooltip]], onClick, onDouble, onRight, fill (true: as tall
+ * as its parent, else 18 px) }.
  */
 export function titleBar(u, o) {
   const active = o.active !== false;
@@ -259,7 +251,7 @@ export function titleBar(u, o) {
     .relative()
     .flex_none()
     .w_full()
-    .map((el) => (o.fill ? el.flex_1() : el.h(u(o.height ?? 18))))
+    .map((el) => (o.fill ? el.flex_1() : el.h(u(18))))
     .items_center()
     .pl(u(3))
     .pr(u(2))
@@ -325,7 +317,7 @@ export function well(u, content, o = {}) {
 export const MENU = { row: 18, startRow: 34, sep: 9, frame: 3, banner: 21 };
 
 /** A menu's size in Win98 px. */
-export function menuSize(items, start = false) {
+function menuSize(items, start = false) {
   let rows = 0;
   let seps = 0;
   let longest = 0;
@@ -345,10 +337,6 @@ export function menuSize(items, start = false) {
   return { w, h };
 }
 
-function zoom() {
-  return Number(settings()?.zoom) || 1;
-}
-
 /**
  * Opens a Win98 popup menu (the menu role). items: [{ label: "&New", icon,
  * shortcut, act: { run: [command, args], dialog, app, ... }, sub: [items],
@@ -358,14 +346,13 @@ function zoom() {
 export function openMenu(items, at, o = {}) {
   const k = scale();
   const { w, h } = menuSize(items, o.start);
-  const width = o.width ?? w;
   let where = at;
   if (at?.above) where = { x: at.above.x, y: Math.max(0, at.above.y - h * k) };
   return openOverlay({
     mod: "herdr-desk",
     kind: "popup",
     frame: "none",
-    width: (width * k) / zoom(),
+    width: (w * k) / zoom(),
     height: (h * k) / zoom(),
     ...(where ? { at: where } : {}),
     props: { part: "base", role: "menu", items, parents: o.parents ?? [], start: Boolean(o.start), owner: o.owner ?? null },
@@ -387,6 +374,11 @@ export function openDialog(kind, p = {}) {
   });
 }
 
+/** Opens the New Agent dialog (mods/herdr-tools/agent): p.folder to start in that folder, p.space for a tab in that space. */
+export function openAgent(p = {}) {
+  return openOverlay({ mod: "herdr-tools", kind: "dialog", modal: true, frame: "none", width: (430 * scale()) / zoom(), props: { part: "agent", cwd: focused()?.cwd ?? null, ...p } });
+}
+
 /** Does what a menu item or icon says: { run, dialog, app, shared, url, sound }. */
 export function perform(act) {
   if (!act) return;
@@ -401,8 +393,6 @@ export function perform(act) {
   }
 }
 
-export { closeOverlay };
-
 // ---- sounds
 
 /** Plays a Herdr 98 sound unless sounds are off (settings, or the speaker in the tray). */
@@ -412,6 +402,14 @@ export function sfx(name) {
   try {
     playSound(`${ASSETS}/sounds/${name}.mp3`);
   } catch { /* a sound that cannot play is no reason to stop what it belongs to */ }
+}
+
+// ---- names
+
+/** The person's name, from their home folder: "user-1" is "User-1". */
+export function userName() {
+  const name = (home() ?? "").split("/").filter(Boolean).pop() ?? "User";
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 // ---- state shared by the roles
@@ -446,8 +444,7 @@ const FIT = { taskbar: 28, desktop: 84 };
 export function fitLayout() {
   const l = layout();
   if (!l || typeof l !== "object") return false;
-  const z = Number(settings()?.zoom) || 1;
-  const k = scale() / z;
+  const k = scale() / zoom();
   const want = (n) => Math.round(n * k * 1000) / 1000;
   let changed = false;
   // Large Fonts: the MS-DOS font at a crisp 32 px too; Small: Herdr's zoom as usual.

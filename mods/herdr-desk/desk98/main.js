@@ -3,8 +3,8 @@
 //   viewer   the Markdown Viewer (the layout's markdown-viewer block)
 //   notepad  the global Notepad window the taskbar opens (key desk98-notepad)
 //   prefix   the cmd-b prefix popup the taskbar opens (taskbar.js, showPrefix)
-//   desktop  win98's desktop icons, and  window  win98's pane title bar: copies, so they draw in this mod's
-//            kit.js font (Herdr98 Sans: MS Sans Serif with Hangul)
+//   desktop  win98's desktop icons, in a grid
+//   window   a pane's title bar, win98's as it is (../base/window.js)
 
 import { View, div } from "gpui-kit";
 import { props } from "herdr";
@@ -12,7 +12,7 @@ import Taskbar, { Prefix } from "./taskbar.js";
 import Viewer from "./document.js";
 import Notepad from "./notepad.js";
 import Desktop from "./desktop.js";
-import PaneWindow from "./window.js";
+import PaneWindow from "../base/window.js";
 
 const ROLES = { prefix: Prefix, taskbar: Taskbar, viewer: Viewer, notepad: Notepad, desktop: Desktop, window: PaneWindow };
 

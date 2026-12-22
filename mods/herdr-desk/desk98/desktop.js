@@ -7,7 +7,7 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { spaces, run } from "herdr";
-import { C, unit, root, icon, openMenu, openDialog, perform, sfx } from "./kit.js";
+import { C, unit, root, icon, openMenu, openDialog, perform, sfx } from "../base/kit.js";
 import { closeSpaceAsk } from "./taskbar.js";
 
 export default class Desktop {

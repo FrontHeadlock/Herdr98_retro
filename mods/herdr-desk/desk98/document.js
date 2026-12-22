@@ -7,10 +7,11 @@
 // Reads with readTextFile (UTF-8, at most 1 MiB). Local files: watchFolder on the parent folder plus a re-read
 // about every 3 s; remote: about every 1.6 s. The 500 ms tick skips reads while the window isn't visible.
 
-import { div, image } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex, TextView, Input, InputState } from "gpui-base";
-import { spaces, run, shared, setShared, readTextFile, checking, watchFolder, layout, exec, window as appWindow } from "herdr";
-import { C, unit, root, win, button, field, well, icon, own, bevel } from "./kit.js";
+import { spaces, run, shared, setShared, readTextFile, checking, watchFolder, exec, window as appWindow } from "herdr";
+import { C, unit, root, win, button, field, well, icon, own, bevel } from "../base/kit.js";
+import { findBlock } from "../w98.js";
 
 const DOCS = "desk98.docs",
   MAIN = "main",
@@ -27,26 +28,17 @@ function activeTab() {
       ?.tabs.find((t) => t.active)?.id ?? null
   );
 }
-export function currentDoc() {
+function currentDoc() {
   const t = activeTab();
   return t ? ((shared(DOCS) || {})[t] ?? null) : null;
-}
-function find(n, id) {
-  if (n?.id === id) return n;
-  for (const c of n?.children ?? []) {
-    const f = find(c, id);
-    if (f) return f;
-  }
-  return null;
 }
 
 /** Shows the target block first, then hides the other one; nothing when the layout already matches. */
 export function syncDocument() {
-  const l = layout(),
-    main = find(l, MAIN),
-    view = find(l, VIEW);
+  const main = findBlock(MAIN),
+    view = findBlock(VIEW);
   if (!main || !view) return;
-  const gd = find(l, "git-diff"),
+  const gd = findBlock("git-diff"),
     full = Boolean(gd) && !gd.hidden && shared("desk-git.full") === true;
   const d = currentDoc(),
     wantMain = (!d || Boolean(d.split)) && !full,

@@ -11,13 +11,13 @@
 // stubs. Time advances only through Host.advance; there is no wall clock.
 // nextCommand waits until deliverCommand. The host routes a mod command as
 // its unprefixed name. layout.select, layout.show, and layout.hide update
-// the raw layout tree. Resolved option values stay separate, as in Desktop.
+// the raw layout tree.
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 export const HOME = "/home/user-1";
-export const APP_HOME = "/herdr-app";
+const APP_HOME = "/herdr-app";
 export const VISIBLE_MS = 15000;
 export const HIDDEN_MS = 60000;
 export const DEBOUNCE_MS = 3000;
@@ -25,10 +25,6 @@ export const LOCAL_JSON = `${APP_HOME}/mods/herdr-tools/usage/local.json`;
 
 const ORIGINALS = {
   now: Date.now,
-  setTimeout: globalThis.setTimeout,
-  clearTimeout: globalThis.clearTimeout,
-  setInterval: globalThis.setInterval,
-  clearInterval: globalThis.clearInterval,
   localStorage: Object.prototype.hasOwnProperty.call(globalThis, "localStorage")
     ? globalThis.localStorage
     : undefined,
@@ -42,7 +38,7 @@ export function layoutWith({ panelHidden = false, active = "files" } = {}) {
     children: [{
       id: "space-tools",
       type: "column",
-      hidden: panelHidden,
+      ...(panelHidden && { hidden: true }),
       children: [{
         id: "panel-body",
         type: "stack",
@@ -62,7 +58,7 @@ export function jsonResult(value, code = 0, stderr = "") {
 }
 
 export function parentDir(file) {
-  const i = Math.max(String(file).lastIndexOf("/"), String(file).lastIndexOf("\\"));
+  const i = String(file).lastIndexOf("/");
   return i <= 0 ? String(file) : String(file).slice(0, i);
 }
 
@@ -146,34 +142,16 @@ function stateClass() {
   };
 }
 
-// POSIX: exec("/usr/bin/env", ["HERDR_PLUGIN_CONFIG_DIR=...", binary, ...args]).
-// Windows: exec("C:/.../usagebar.exe", ["--config-dir", dir, ...args]).
-// A later host may pass exec(binary, args, { env }). All are accepted here.
-export function parseExec(command, args, options = {}) {
-  const argv = [command, ...(Array.isArray(args) ? args : args == null ? [] : [args])];
-  const env = { ...(options?.env ?? {}) };
-  const words = [];
-  for (const part of argv) {
-    if (typeof part !== "string" || part === "/usr/bin/env" || part === "env") continue;
-    const eq = part.indexOf("=");
-    if (eq > 0 && words.length === 0 && /^[A-Z_][A-Z0-9_]*$/.test(part.slice(0, eq))) {
-      env[part.slice(0, eq)] = part.slice(eq + 1);
-      continue;
-    }
-    words.push(part);
+// exec("/usr/bin/env", ["HERDR_PLUGIN_CONFIG_DIR=...", binary, "collect", ...]) as { binary, args, env, sub }.
+function parseExec(command, args, options = {}) {
+  const env = { ...options.env }, words = [];
+  for (const part of [command, ...(args ?? [])]) {
+    if (typeof part !== "string" || part === "/usr/bin/env") continue;
+    const setting = words.length ? null : /^([A-Z_][A-Z0-9_]*)=(.*)$/s.exec(part);
+    if (setting) env[setting[1]] = setting[2]; else words.push(part);
   }
-  let binary = "";
-  let cmdArgs = words;
-  if (words[0] !== "collect" && words[0] !== "notify" && words.length) {
-    binary = words[0];
-    cmdArgs = words.slice(1);
-  }
-  if (cmdArgs[0] === "--config-dir") {
-    env.HERDR_PLUGIN_CONFIG_DIR = cmdArgs[1];
-    cmdArgs = cmdArgs.slice(2);
-  }
-  const sub = cmdArgs[0] ?? "";
-  return { binary, args: cmdArgs, env, sub, raw: { command, args, options } };
+  const [binary = "", ...rest] = words;
+  return { binary, args: rest, env, sub: rest[0] ?? "", raw: { command, args, options } };
 }
 
 export class Host {
@@ -233,7 +211,6 @@ export class Host {
     this.commandWaiters = [];
     this.runs = [];
     this.layout = layoutWith();
-    this.layoutOptionValues = {};
     this.autoResolve = false;
     this.onRead = null;
     this.storage.clear();
@@ -244,7 +221,6 @@ export class Host {
     this.checking = false;
     this.windowVisible = true;
     this.props = {};
-    this.agentOrder = [];
     this.overlays = [];
     this.closedOverlays = [];
     this.sounds = [];
@@ -261,29 +237,10 @@ export class Host {
     globalThis.localStorage = this.storage;
     // gpui's window: what the mods paint paths on and ask the size of.
     globalThis.window = { paint_path: painted, viewport_size: () => ({ width: 1440, height: 900 }) };
-    globalThis.setTimeout = (fn, ms = 0, ...args) => {
-      const id = ++this.seq;
-      this.timeouts.set(id, { id, ms, elapsed: 0, fn: () => fn(...args) });
-      return id;
-    };
-    globalThis.clearTimeout = (id) => { this.timeouts.delete(id); };
-    globalThis.setInterval = (fn, ms = 0, ...args) => {
-      const id = ++this.seq;
-      this.intervals.push({ id, ms, elapsed: 0, cb: () => fn(...args) });
-      return id;
-    };
-    globalThis.clearInterval = (id) => {
-      const i = this.intervals.findIndex((t) => t.id === id);
-      if (i >= 0) this.intervals.splice(i, 1);
-    };
   }
 
   restoreGlobals() {
     Date.now = ORIGINALS.now;
-    globalThis.setTimeout = ORIGINALS.setTimeout;
-    globalThis.clearTimeout = ORIGINALS.clearTimeout;
-    globalThis.setInterval = ORIGINALS.setInterval;
-    globalThis.clearInterval = ORIGINALS.clearInterval;
     if (ORIGINALS.hadLocalStorage) globalThis.localStorage = ORIGINALS.localStorage;
     else delete globalThis.localStorage;
     delete globalThis.window;
@@ -448,14 +405,13 @@ function synthetic(specifier, names, init) {
   return new vm.SyntheticModule(names, init, { identifier: `stub:${specifier}` });
 }
 
-function herdrModule(host, legacy) {
+function herdrModule(host) {
   return synthetic("herdr", [
     "exec", "home", "appHome", "readTextFile", "writeTextFile", "watchFolder", "notify",
     "agents", "panes", "layout", "theme", "settings",
     "spaces", "run", "openOverlay", "window", "shared", "nextCommand",
-    "terminals", "hc", "focused", "props", "setShared", "setAgentOrder", "closeOverlay",
+    "terminals", "hc", "focused", "props", "setShared", "closeOverlay", "checking",
     "knownAgents", "layouts", "machines", "placement", "playSound", "updates",
-    ...(legacy ? [] : ["checking", "layoutOptions"]),
   ], function () {
     this.setExport("exec", (command, args, options) => host.noteExec(command, args, options));
     this.setExport("home", () => HOME);
@@ -474,20 +430,16 @@ function herdrModule(host, legacy) {
     this.setExport("openOverlay", (overlay) => host.overlays.push(overlay));
     this.setExport("window", () => ({
       platform: "macos", titlebar: "native", fullscreen: false, buttons: false,
-      ...(legacy ? {} : { visible: host.windowVisible }),
+      visible: host.windowVisible,
     }));
     this.setExport("shared", (name) => host.shared.get(name) ?? (name === "layout" ? "Herdr98_retro" : undefined));
     this.setExport("nextCommand", () => new Promise((resolve) => { host.commandWaiters.push(resolve); }));
     this.setExport("terminals", () => host.terminals());
     this.setExport("hc", (args) => host.hc(args));
-    if (!legacy) {
-      this.setExport("checking", () => host.checking);
-      this.setExport("layoutOptions", () => host.layoutOptionValues);
-    }
+    this.setExport("checking", () => host.checking);
     this.setExport("focused", () => host.focused);
     this.setExport("props", () => host.props);
     this.setExport("setShared", (name, value) => host.shared.set(name, value));
-    this.setExport("setAgentOrder", (addresses) => { host.agentOrder = addresses; });
     this.setExport("closeOverlay", (id) => { host.closedOverlays.push(id); });
     this.setExport("knownAgents", async () => host.knownAgents);
     this.setExport("layouts", () => host.layoutNames);
@@ -522,16 +474,16 @@ function baseModule() {
 }
 
 /** The default export of a mod's main.js: its View class. */
-export async function loadDefault(file, host, options) {
-  return (await loadModule(file, host, options)).default;
+export async function loadDefault(file, host) {
+  return (await loadModule(file, host)).default;
 }
 
 /** Every export of a mod file, loaded against the stub host: for a part that is not a View of its own. */
-export async function loadModule(file, host, { legacy = false } = {}) {
+export async function loadModule(file, host) {
   if (typeof vm.SourceTextModule !== "function") throw new Error("These tests load the real mods as vm modules. Run them with tools/test.sh (node --experimental-vm-modules --test).");
   const cache = new Map();
   const stubs = new Map([
-    ["herdr", herdrModule(host, legacy)],
+    ["herdr", herdrModule(host)],
     ["gpui-kit", kitModule()],
     ["gpui-base", baseModule()],
   ]);

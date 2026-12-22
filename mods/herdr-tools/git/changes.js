@@ -12,7 +12,6 @@ import { groups, commitText } from "./git.js";
 import { writer } from "./write.js";
 
 const git = writer(exec);
-const GREEN = "#005000";
 const keyOf = (s) => (s ? JSON.stringify([s.on ?? null, s.root]) : null);
 
 // A 7 px plus or minus, drawn: the same in both skins and on a selected row.
@@ -116,7 +115,7 @@ export class ChangesView {
       field(u, list, { pad: [1, 1] }).flex_1().min_h(0),
       field(u, Textarea.new(this.input).size_full().font_family(font()).text_size(u(11)).line_height(`${u(14)}px`).text_color(C.text).bg(C.white), { pad: 3 }).flex_none().h(u(56)),
       h_flex().flex_none().gap(u(4)).items_center()
-        .child(div().id("git-commit-say").flex_1().min_w(0).truncate().text_color(this.notice ? (this.failed ? C.warnText : GREEN) : C.dim).tooltip(say).child(say))
+        .child(div().id("git-commit-say").flex_1().min_w(0).truncate().text_color(this.notice ? (this.failed ? C.warnText : C.okText) : C.dim).tooltip(say).child(say))
         .child(button(u, "git-commit", "Commit...", () => this.ask(s), { h: 22, pad: [0, 8], bold: true, disabled: Boolean(why),
           tooltip: why || `Commit ${g.staged.length} staged ${g.staged.length === 1 ? "file" : "files"} to ${s.branch.name || "HEAD"}: you are asked to confirm` }).flex_none()),
     ];

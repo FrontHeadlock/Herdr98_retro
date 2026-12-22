@@ -10,13 +10,11 @@ import { v_flex, h_flex } from "gpui-base";
 import { shared, setShared, openOverlay } from "herdr";
 import { openAgent, C, unit, button, field, win98Icon } from "../w98.js";
 import { MOD, PART, DONE, VIEWED, PIN, log, unpushed, commitFiles, refs, terminalsIn } from "./repo.js";
-import { fileKey, isViewed } from "./git.js";
+import { base, fileKey, isViewed } from "./git.js";
 import { ago, stamp, track } from "./history.js";
 
-const GREEN = "#005000", PAGE = 100;
-const base = (p) => String(p).split("/").pop();
+const PAGE = 100;
 const dir = (p) => { const i = String(p).lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i + 1); };
-const hover = () => "#dcdcf0";
 const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.dim).child(text);
 
 /**
@@ -25,7 +23,7 @@ const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.dim).child
  */
 export function fileRow(u, id, f, o = {}) {
   const ink = (c) => (o.sel ? C.white : c);
-  const letter = { M: C.navy, A: GREEN, D: C.warnText, U: C.warnText, "?": C.dim };
+  const letter = { M: C.navy, A: C.okText, D: C.warnText, U: C.warnText, "?": C.dim };
   let r = h_flex().id(id).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer()
     .tooltip(f.path)
     .when(Boolean(o.box), (e) => e.child(o.box))
@@ -33,11 +31,11 @@ export function fileRow(u, id, f, o = {}) {
     .child(h_flex().flex_1().min_w(0).gap(u(4))
       .child(div().flex_shrink_0().max_w("70%").truncate().text_color(ink(o.done ? C.dim : C.text)).child(base(f.path)))
       .child(div().flex_1().min_w(0).truncate().text_color(ink(C.dim)).child(dir(f.path))))
-    .child(div().flex_none().text_color(ink(GREEN)).child(f.fresh ? "new" : f.binary ? "bin" : f.add ? `+${f.add}` : ""))
+    .child(div().flex_none().text_color(ink(C.okText)).child(f.fresh ? "new" : f.binary ? "bin" : f.add ? `+${f.add}` : ""))
     .child(div().flex_none().text_color(ink(C.warnText)).child(!f.fresh && !f.binary && f.del ? `-${f.del}` : ""))
     .when(Boolean(o.tail), (e) => e.child(o.tail));
   if (o.onClick) r = r.on_click((e, c) => o.onClick(e, c));
-  return o.sel ? r.bg(C.navy) : r.hover((x) => x.bg(hover()));
+  return o.sel ? r.bg(C.navy) : r.hover((x) => x.bg(C.hover));
 }
 
 export class HistoryView {
@@ -129,12 +127,12 @@ export class HistoryView {
       const sel = this.sel === c.sha, up = this.ahead.has(c.sha), ink = (x) => (sel ? C.white : x);
       let r = h_flex().id(`git-c-${i}`).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer()
         .tooltip(`${c.sha.slice(0, 7)}  ${c.author}  ${stamp(c.at)}${up ? "  (not pushed)" : ""}${c.parents.length > 1 ? "  (merge)" : ""}`)
-        .child(div().flex_none().w(u(8)).text_color(ink(GREEN)).child(up ? "\u2191" : ""))
+        .child(div().flex_none().w(u(8)).text_color(ink(C.okText)).child(up ? "\u2191" : ""))
         .children(c.refs.filter((x) => x.kind !== "head").slice(0, 2).map(chip))
         .child(div().flex_1().min_w(0).truncate().text_color(ink(c.parents.length > 1 ? C.dim : C.text)).child(c.subject || "(no message)"))
         .child(div().flex_none().text_color(ink(C.dim)).child(ago(c.at, now)))
         .on_click((_e, cx) => this.pick(cx, s, c));
-      return sel ? r.bg(C.navy) : r.hover((x) => x.bg(hover()));
+      return sel ? r.bg(C.navy) : r.hover((x) => x.bg(C.hover));
     };
     const list = v_flex().id(`git-log-${s.root}-${this.branch ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar();
     if (this.error && !this.commits.length) list.child(empty(u, this.error, C.warnText));
@@ -143,7 +141,7 @@ export class HistoryView {
     else {
       this.commits.forEach((c, i) => list.child(row(c, i)));
       if (this.more) list.child(h_flex().id("git-log-more").flex_none().h(u(20)).px(u(3)).items_center().cursor_pointer().text_color(C.navy)
-        .hover((x) => x.bg(hover())).child(this.loading ? "Reading..." : `Show ${PAGE} more...`)
+        .hover((x) => x.bg(C.hover)).child(this.loading ? "Reading..." : `Show ${PAGE} more...`)
         .on_click((_e, cx) => { if (!this.loading) this.load(cx, s, this.key, PAGE, this.commits.length); }));
     }
     const parts = [field(u, list, { pad: [1, 1] }).flex_1().min_h(0)];
@@ -162,7 +160,7 @@ export class HistoryView {
         .child(h_flex().flex_none().gap(u(5)).items_center()
           .child(div().flex_none().font_weight(700).child(c.sha.slice(0, 7)))
           .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(`${c.author}, ${stamp(c.at)}`))
-          .when(Boolean(this.files?.length), (e) => e.child(div().flex_none().text_color(GREEN).child(`+${add}`)).child(div().flex_none().text_color(C.warnText).child(`-${del}`))))
+          .when(Boolean(this.files?.length), (e) => e.child(div().flex_none().text_color(C.okText).child(`+${add}`)).child(div().flex_none().text_color(C.warnText).child(`-${del}`))))
         .child(div().id(`git-cs-${c.sha}`).flex_none().max_h(u(39)).overflow_hidden().tooltip(c.subject).child(c.subject || "(no message)"))
         .child(field(u, files, { pad: [1, 1] }).flex_1().min_h(0)));
     }
@@ -214,11 +212,11 @@ export class BranchesView {
     const held = new Map(this.worktrees.filter((w) => w.branch).map((w) => [w.branch, w.path]));
     const branch = (b, i) => {
       const t = track(b, "\u2191", "\u2193"), at = held.get(b.name);
-      return h_flex().id(`git-b-${i}`).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer().hover((x) => x.bg(hover()))
+      return h_flex().id(`git-b-${i}`).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer().hover((x) => x.bg(C.hover))
         .tooltip(`${b.sha.slice(0, 7)}  ${b.subject}${b.upstream ? `\nTracks ${b.upstream}` : "\nNo upstream"}`)
         .child(div().flex_none().w(u(8)).flex().items_center().when(b.current, (e) => e.child(div().w(u(5)).h(u(5)).rounded(u(3)).bg(C.text))))
         .child(div().flex_1().min_w(0).truncate().when(b.current, (e) => e.font_weight(700)).child(b.name))
-        .child(div().flex_none().text_color(b.gone ? C.warnText : t === "local" ? C.dim : GREEN).child(t))
+        .child(div().flex_none().text_color(b.gone ? C.warnText : t === "local" ? C.dim : C.okText).child(t))
         .child(div().flex_none().w(u(24)).text_right().text_color(C.dim).child(ago(b.at, now)))
         .child(button(u, `git-b-del-${i}`, div().w(u(7)).h(u(1)).bg(at || b.current ? C.gray : C.text), () => openTree("branch", s, null, b.name),
           { w: 15, h: 14, pad: [0, 0], radius: 3, disabled: Boolean(at) || b.current, tooltip: b.current ? "Checked out here: it cannot be deleted" : at ? `Checked out in ${at}: it cannot be deleted` : "Delete this branch..." }).flex_none())
@@ -226,7 +224,7 @@ export class BranchesView {
     };
     const tree = (w, i) => {
       const here = w.path === s.root, n = terminalsIn(w.path, s.on), pinned = pin?.cwd === w.path;
-      return h_flex().id(`git-w-${i}`).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer().hover((x) => x.bg(hover()))
+      return h_flex().id(`git-w-${i}`).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer().hover((x) => x.bg(C.hover))
         .tooltip(`${w.path}${here ? "\nShown now" : "\nClick to show this worktree and stay on it"}`)
         .child(win98Icon(u, here ? "folder-open" : "folder", 16))
         .child(div().flex_shrink_0().max_w("45%").truncate().when(here, (e) => e.font_weight(700)).child(base(w.path)))

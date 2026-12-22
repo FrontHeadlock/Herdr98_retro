@@ -27,9 +27,9 @@ export const contrast = (a, b) => {
 
 // The palettes, read from the source: the kits import the host's modules and cannot be loaded here.
 const colors = (file, opening) => Object.fromEntries([...read(file).match(new RegExp(`${opening} = \\{([\\s\\S]*?)\\};`))[1].matchAll(/(\w+): "(#[0-9a-fA-F]{6})"/g)].map((m) => [m[1], m[2]]));
-const palette = colors("mods/herdr-desk/w98.js", "const W");
-// The desktop's two kits (herdr-app's win98 kit, and the copy the desktop of this layout draws with).
-const KITS = { "mods/herdr-desk/base": colors("mods/herdr-desk/base/kit.js", "export const C"), "mods/herdr-desk/desk98": colors("mods/herdr-desk/desk98/kit.js", "export const C") };
+const palette = colors("mods/herdr-desk/w98.js", "export const C");
+// The kit the desktop, the menus and the dialogs draw with (from herdr-app's win98 mod).
+const kit = colors("mods/herdr-desk/base/kit.js", "export const C");
 
 function sources(dir, out = []) {
   for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
@@ -46,7 +46,7 @@ test("the contrast arithmetic is WCAG's", () => {
 });
 
 test("the text colors read on the face and on white", () => {
-  for (const name of ["text", "dim", "warnText", "midText", "navy"]) {
+  for (const name of ["text", "dim", "warnText", "midText", "okText", "navy"]) {
     assert.ok(palette[name], `w98.js has no ${name}`);
     for (const ground of ["face", "white"]) {
       const ratio = contrast(palette[name], palette[ground]);
@@ -103,25 +103,17 @@ test("no panel draws text in gray, warn, mid or amber", () => {
   assert.deepEqual(found, []);
 });
 
-test("the Git tab's green reads on the face", () => {
-  const greens = [];
-  for (const file of sources("mods/herdr-tools/git")) for (const m of read(file).matchAll(/\bGREEN = "(#[0-9a-fA-F]{6})"/g)) greens.push([file, m[1]]);
-  assert.ok(greens.length > 0);
-  for (const [file, hex] of greens) assert.ok(contrast(hex, palette.face) >= 4.5, `${file}: GREEN ${hex} on the face is ${contrast(hex, palette.face).toFixed(2)}:1`);
-});
-
 test("every color a panel names is one its kit has", () => {
   const missing = [];
   for (const file of [...sources("mods/herdr-desk"), ...sources("mods/herdr-tools")]) {
     const text = read(file), from = (text.match(/import \{[^}]*\bC\b[^}]*\} from "([^"]+)"/) ?? [])[1];
     if (!from) continue;
-    const known = /w98\.js$/.test(from) ? palette : KITS[dirname(file)];
-    if (!known) continue;
+    const known = /w98\.js$/.test(from) ? palette : kit;
     for (const m of text.matchAll(/\bC\.([a-zA-Z]\w*)\b/g)) if (!(m[1] in known)) missing.push(`${file}: C.${m[1]}`);
   }
   assert.deepEqual([...new Set(missing)], []);
 });
 
 test("the desktop's kit has the same secondary text color", () => {
-  assert.equal(KITS["mods/herdr-desk/base"].dim, palette.dim);
+  assert.equal(kit.dim, palette.dim);
 });

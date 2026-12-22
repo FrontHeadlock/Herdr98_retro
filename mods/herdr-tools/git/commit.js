@@ -9,13 +9,11 @@ import { exec, setShared, closeOverlay, checking } from "herdr";
 import { C, unit, root, field } from "../w98.js";
 import { frame, headline, fact, line, errorBox, buttons } from "./dialog.js";
 import { DONE } from "./repo.js";
-import { commitText } from "./git.js";
+import { base, commitText } from "./git.js";
 import { writer, StagedChanged } from "./write.js";
 
 const git = writer(exec);
-const GREEN = "#005000";
-const base = (p) => String(p).split("/").pop();
-const LETTER = () => ({ M: C.navy, A: GREEN, D: C.warnText });
+const LETTER = () => ({ M: C.navy, A: C.okText, D: C.warnText });
 
 export default class CommitDialog {
   init(p, cx) {
