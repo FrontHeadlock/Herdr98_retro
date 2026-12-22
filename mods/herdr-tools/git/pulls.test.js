@@ -82,3 +82,32 @@ test("review threads that could not be read are not called resolved", async () =
   assert.ok(!words.includes("None unresolved"));
   assert.ok(words.includes("Checks"), "the rest of the pull request is still shown");
 });
+
+// ---- a message for an agent, and another repository while gh is still answering
+
+test("a message is not typed into a terminal whose agent has ended: a shell may be there now", async () => {
+  const sent = [], view = new PullsView();
+  host.hc = async (args) => { sent.push(args); return ok({}); };
+  host.panes = () => [{ pane: "p1", cwd: REPO.root }];
+  host.agents = () => [{ address: "t7", pane: "p1", status: "idle", program: { name: "Claude Code" } }];
+  const ask = async () => { view.ask(host.cx, REPO, "threads", "`touch /tmp/x`"); await flush(); };
+  const send = async () => { view.send(host.cx, REPO); await flush(); return view.notice; };
+  await ask();
+  assert.equal(await send(), "Sent to Claude Code.");
+  await ask();
+  host.agents = () => [];
+  assert.equal(await send(), "Not sent: That agent is no longer running.");
+  assert.deepEqual(sent, [["send", "t7", "`touch /tmp/x`"]]);
+});
+
+test("another repository while gh still answers for the first: its pull requests are not shown there", async () => {
+  const view = new PullsView(), other = { ...REPO, root: "/home/user-1/other" };
+  view.sync(host.cx, REPO);
+  view.sync(host.cx, other);
+  for (const answers of [ok(LIST), ok(VIEW), answer([])]) { await flush(); host.calls.at(-1).settle(answers); }
+  await flush();
+  assert.deepEqual(view.render(u, other).flatMap((p) => texts(p)), ["Asking GitHub..."]);
+  view.sync(host.cx, other);
+  await flush();
+  assert.equal(host.calls.at(-1).raw.options.cwd, other.root, "and its own are asked for at once");
+});

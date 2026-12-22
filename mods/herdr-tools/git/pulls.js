@@ -37,12 +37,13 @@ export class PullsView {
 
   /** Reads when the repository or HEAD changed, or the last read is old. Call it on a timer and after a click. */
   sync(cx, s, force = false) {
-    if (!s || this.loading) return;
+    if (!s) return;
     const key = JSON.stringify([s.on, s.root]);
-    if (key !== this.key) { this.list = null; this.sel = null; this.pr = null; this.error = ""; this.missing = false; this.compose = null; this.notice = ""; this.at = 0; }
+    // Also while gh still answers for the repository before: its pull requests are not this one's.
+    if (key !== this.key) Object.assign(this, { key, list: null, sel: null, pr: null, error: "", missing: false, compose: null, notice: "", at: 0 });
     const every = this.pr?.tally?.pending ? 20000 : 60000;
-    if (!force && key === this.key && this.head === s.head && Date.now() - this.at < every) return;
-    this.key = key; this.head = s.head; this.loading = true;
+    if (this.loading || (!force && this.head === s.head && Date.now() - this.at < every)) return;
+    this.head = s.head; this.loading = true;
     const want = this.want, before = want ?? this.sel;
     cx.spawn(async (c) => {
       let list = null, pr = null, sel = null, error = "", gone = false;
@@ -52,8 +53,9 @@ export class PullsView {
         sel = before !== null && (before === want || list.some((p) => p.number === before)) ? before : list.find((p) => p.head === s.branch.name)?.number ?? list[0]?.number ?? null;
         if (sel !== null) pr = await pull(s.root, s.on, sel);
       } catch (e) { error = ghProblem(e); gone = ghMissing(e); }
-      this.loading = false; this.at = Date.now();
+      this.loading = false;
       if (this.key !== key) { c.notify(); return; }
+      this.at = Date.now();
       this.error = error; this.missing = gone;
       if (this.want === want) this.want = null;
       else this.at = 0; // one was asked for while this read ran: read again at once
@@ -102,16 +104,16 @@ export class PullsView {
 
   // Opens the box that hands something to an agent: who can take it, and the message, ready to edit.
   ask(cx, s, title, text) {
-    this.compose = { title, to: null, pick: null };
+    const compose = (this.compose = { title, to: null, pick: null });
     this.notice = "";
     this.input.set_value(text);
     cx.spawn(async (c) => {
       let to = [];
       try { to = await recipients(s.root, s.on); } catch { /* nobody to offer: the view says so */ }
-      if (!this.compose) return;
-      this.compose.to = to;
+      if (this.compose !== compose) return;
+      compose.to = to;
       // Only an agent already working in this repository is chosen ahead: any other one is the person's pick.
-      this.compose.pick = to.find((x) => x.here)?.id ?? null;
+      compose.pick = to.find((x) => x.here)?.id ?? null;
       c.notify();
     });
     cx.notify();

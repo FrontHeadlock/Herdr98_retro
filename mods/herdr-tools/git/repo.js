@@ -228,6 +228,9 @@ export async function deliver(to, text, root) {
     run("tab.new", { folder: root, argv: to.start.run, task: message, focus: false });
     return `Started ${to.start.name} in a new tab.`;
   }
+  // The list of agents is as old as the message box. hc send pastes and presses Enter: in the shell an ended agent
+  // leaves, a review comment's text would run as commands.
+  if (!agents().some((a) => a.address === to.agent.address)) throw new Error("That agent is no longer running.");
   const r = await hc(["send", to.agent.address, message]);
   if (r.code !== 0) {
     const said = (r.stderr || r.stdout || "").trim();
