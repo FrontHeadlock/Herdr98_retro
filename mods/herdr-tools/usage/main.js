@@ -24,7 +24,7 @@
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, layout, settings, shared, setShared } from "herdr";
-import { C, unit, bevel, button, radio, statusBar, page, win98Icon } from "../w98.js";
+import { C, unit, bevel, button, radio, statusBar, page, win98Icon, hatch } from "../w98.js";
 import {
   hostIconSpec, bandColors, fillWidth, windowTagWidth, quotaWindowRows, openPanes, groupAccounts, groupName, accountTitle, hint, percentWord,
   shareLine, accountShareLines, apiWindowParts, apiModelsText, noDataText, metaText, calloutParts, compactName, compactPlaceholder,
@@ -385,6 +385,8 @@ export default class AgentUsage extends View {
   // ---- Win98 drawing
 
   bandColor(band) { return { high: C.navy, mid: C.mid, low: C.warn }[band] ?? C.gray; }
+  // The same bands as a text color: the fills are too pale to read on the face.
+  bandText(band) { return { high: C.navy, mid: C.midText, low: C.warnText }[band] ?? C.dim; }
 
   barRow(u, tag, fill, text, reset, color) {
     return h_flex().h(u(18)).gap(u(4)).items_center()
@@ -400,7 +402,7 @@ export default class AgentUsage extends View {
   }
 
   // The trend of one window: % used as a line (0-100, the current window's start marked), % used per slot as
-  // bars (lighter where estimated across a gap), and the totals under it.
+  // bars (hatched where estimated across a gap), and the totals under it.
   graph(u, g, p, rows) {
     const tags = rows.map((r) => this.seriesTag(r)), id = `${g.family}|${accountTitle(p)}`;
     const tag = tags.includes(this.graphTag[id]) ? this.graphTag[id] : tags[0];
@@ -433,17 +435,24 @@ export default class AgentUsage extends View {
       paint(solid, C.navy);
       if (dashed) paint(dashed, C.navy);
     }
-    // % used in each slot.
+    // % used in each slot. An estimated bar is hatched (navy lines on white), so it is told from a recorded one
+    // by its pattern and not only by a paler color; where the host cannot paint it stays the paler color.
+    const est = (el) => (canPaint() ? el.relative().bg(C.white).child(hatch(u, C.navy)) : el.bg(EST));
+    const bar = (c) => {
+      const b = div().w_full().h(u(c.used > 0 ? Math.max(1, Math.min(B, (c.used / max) * B)) : 0));
+      return c.est ? est(b) : b.bg(c.used / max > 0.5 ? C.warn : C.navy);
+    };
     const bars = h_flex().h(u(B)).w_full().items_end()
       .children(cells.map((c) => div().flex_1().h_full().flex().flex_col().justify_end().bg(c.seen || c.est ? C.white : NONE)
-        .child(div().w_full().h(u(c.used > 0 ? Math.max(1, Math.min(B, (c.used / max) * B)) : 0)).bg(c.est ? EST : c.used / max > 0.5 ? C.warn : C.navy))));
+        .child(bar(c))));
     const set = (t) => (_e, cx) => { this.graphTag = { ...this.graphTag, [id]: t }; localStorage.setItem("graphTag", JSON.stringify(this.graphTag)); cx.notify(); };
-    const axis = (a, b, c) => h_flex().justify_between().text_color(C.gray).child(div().child(a)).child(div().child(b)).child(div().child(c));
+    const axis = (a, b, c) => h_flex().justify_between().text_color(C.dim).child(div().child(a)).child(div().child(b)).child(div().child(c));
     const total = usedBetween(pts, now - span, now), hour = usedBetween(pts, now - 3600000, now);
     const inWindow = start != null && start <= now ? usedBetween(pts, start, now) : null;
     const estimated = cells.some((c) => c.est);
-    const legend = h_flex().gap(u(8)).text_color(C.gray)
-      .children([[C.navy, "recorded"], [EST, "estimated"], [NONE, "no record"]].map(([c, t]) => h_flex().gap(u(3)).items_center().child(div().w(u(8)).h(u(8)).flex_none().bg(c)).child(div().child(t))));
+    const legend = h_flex().gap(u(8)).text_color(C.dim)
+      .children([[C.navy, "recorded"], [EST, "estimated"], [NONE, "no record"]].map(([c, t]) => h_flex().gap(u(3)).items_center()
+        .child(c === EST ? est(div().w(u(8)).h(u(8)).flex_none()) : div().w(u(8)).h(u(8)).flex_none().bg(c)).child(div().child(t))));
     return v_flex().gap(u(2)).pt(u(3))
       .child(h_flex().gap(u(3)).items_center()
         .child(div().flex_1().min_w(0).truncate().child(`${tag} window, % used`))
@@ -454,7 +463,7 @@ export default class AgentUsage extends View {
       .child(axis(`per ${slotLabel(range)}`, `top ${max}%`, `max ${pctText(peak)}`))
       .child(legend)
       .child(div().child(pts.length ? `Used: last 1h ${pctText(hour)}${range === "1h" ? "" : ` · ${range} ${pctText(total)}`}${inWindow != null ? ` · this window ${pctText(inWindow)}` : ""}` : "No history yet"))
-      .when(estimated, (el) => el.child(div().text_color(C.gray).child("Lighter bars: the app was not recording; the rise is spread over that time.")));
+      .when(estimated, (el) => el.child(div().text_color(C.dim).child("Hatched bars: the app was not recording; the rise is spread over that time.")));
   }
 
   card(u, g, gi, now) {
@@ -472,15 +481,15 @@ export default class AgentUsage extends View {
       for (const { window: w, heading, tag } of rows) {
         if (heading) body.child(div().truncate().child(heading));
         body.child(div().when(stale, (el) => el.opacity(0.5)).child(this.barRow(u, tag, quotaUsed(this.report, w), quotaLeft(this.report, w), w.resetIn, this.bandColor(w.band))));
-        if (w.runOut?.text) body.child(div().pl(u(34)).text_color(C.warn).child(`⚠ ${w.runOut.text}`));
+        if (w.runOut?.text) body.child(div().pl(u(34)).text_color(C.warnText).child(`⚠ ${w.runOut.text}`));
       }
       for (const share of accountShareLines(this.report?.providers, p, this.paths.showPaneShare)) body.child(h_flex().gap(u(4)).child(div().flex_none().child(share.tag)).child(div().flex_1().min_w(0).truncate().child(share.text)));
       if (p.currentLoginEmail) body.child(div().child(`Current login: ${p.currentLoginEmail}${(p.windows ?? []).length ? " · not used to match quota" : ""}`));
       if (p.status === "no-data") { body.child(div().child(noDataText(p, home()))); continue; }
-      if (p.status === "needs-login" && p.note) body.child(div().text_color(C.warn).child(calloutParts(p.note).join("")));
+      if (p.status === "needs-login" && p.note) body.child(div().text_color(C.warnText).child(calloutParts(p.note).join("")));
       else if (p.note && !stale) body.child(div().child(p.note));
       if (rows.length && !this.compact) body.child(this.graph(u, g, p, rows));
-      body.child(div().text_color(stale ? C.mid : C.text).truncate().child(metaText(p, now, home())));
+      body.child(div().text_color(stale ? C.midText : C.text).truncate().child(metaText(p, now, home())));
     }
     return bevel(u, "etched", body, { pad: [4, 6], bg: C.face }).id(`au-card-${gi}`);
   }
@@ -489,8 +498,8 @@ export default class AgentUsage extends View {
     return h_flex().h(u(18)).gap(u(4)).items_center().px(u(4)).when(p.status === "stale", (el) => el.opacity(0.5))
       .child(this.hostIcon(u, g.family))
       .child(div().flex_1().min_w(0).truncate().child(compactName(p, g)))
-      .children((p.windows ?? []).map((w) => h_flex().flex_none().gap(u(2)).child(div().child(w.tag)).child(div().text_color(this.bandColor(w.band)).child(quotaLeft(this.report, w)))))
-      .when((p.windows ?? []).some((w) => w.runOut?.text), (el) => el.child(div().text_color(C.warn).child("⚠")))
+      .children((p.windows ?? []).map((w) => h_flex().flex_none().gap(u(2)).child(div().child(w.tag)).child(div().text_color(this.bandText(w.band)).child(quotaLeft(this.report, w)))))
+      .when((p.windows ?? []).some((w) => w.runOut?.text), (el) => el.child(div().text_color(C.warnText).child("⚠")))
       .when(!(p.windows ?? []).length, (el) => el.child(div().child(compactPlaceholder(p))));
   }
 
@@ -535,7 +544,7 @@ export default class AgentUsage extends View {
       .when(this.spendThere, (el) => el.child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Spend:"))
         .child(opt("au-spend-off", "Off", !this.spendOn, (cx) => this.setSpend(false, cx))).child(opt("au-spend-on", "On (runs spend.py)", this.spendOn, (cx) => this.setSpend(true, cx))))), { pad: [4, 6], bg: C.face });
     const list = v_flex().id("agent-usage-list").flex_1().min_h(0).overflow_y_scrollbar().gap(u(4));
-    if (quotaTitle) list.child(div().text_color(C.warn).child(quotaTitle));
+    if (quotaTitle) list.child(div().text_color(C.warnText).child(quotaTitle));
     if (spendOnly) list.child(bevel(u, "etched", v_flex().gap(u(2)).child(h_flex().gap(u(4)).items_center().child(this.hostIcon(u, "claude")).child(div().font_weight(700).child("Claude"))).child(spendOnly), { pad: [4, 6], bg: C.face }));
     if (!count && !api.length && !spendOnly) {
       list.child(v_flex().p(u(8)).gap(u(4)).child(div().font_weight(700).child(emptyStateTitle(this.report, this.error, this.all)))
@@ -547,7 +556,7 @@ export default class AgentUsage extends View {
       groups.forEach((g, i) => list.child(this.card(u, g, i, now)));
       api.forEach((a, i) => list.child(this.apiCard(u, a, groups.length + i)));
     }
-    if ((this.report?.lowCachePanes ?? []).length) list.child(div().text_color(C.warn).child(lowCacheText(this.report)));
+    if ((this.report?.lowCachePanes ?? []).length) list.child(div().text_color(C.warnText).child(lowCacheText(this.report)));
     const footer = h_flex().gap(u(3)).items_center()
       .child(statusBar(u, [this.busy ? "Refreshing..." : footerText(this.updatedAt, this.busy, VISIBLE_MS)]).flex_1().min_w(0))
       .child(btn("au-update", "Update...", false, () => exec("open", ["https://github.com/senna-lang/herdr-agent-usage/releases"]).catch(() => {}), { h: 19, tooltip: "herdr-agent-usage releases" }));
@@ -555,8 +564,8 @@ export default class AgentUsage extends View {
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => { if (e.key === "r") { this.refresh(cx); cx.stop_propagation(); } })
       .child(header).child(options)
-      .when(Boolean(this.configNote), (el) => el.child(div().text_color(C.warn).child(this.configNote)))
-      .when(Boolean(this.error), (el) => el.child(div().text_color(C.warn).child(this.error)))
+      .when(Boolean(this.configNote), (el) => el.child(div().text_color(C.warnText).child(this.configNote)))
+      .when(Boolean(this.error), (el) => el.child(div().text_color(C.warnText).child(this.error)))
       .child(list)
       .child(footer));
   }

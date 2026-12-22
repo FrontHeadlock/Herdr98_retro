@@ -20,7 +20,7 @@ const VIEWS = [["changes", "Changes"], ["history", "History"], ["branches", "Bra
 const view = () => (VIEWS.some((v) => v[0] === shared(VIEW)) ? shared(VIEW) : "changes");
 
 const MOST_ROWS = 400;
-const GREEN = "#006000";
+const GREEN = "#005000";
 const base = (p) => String(p).split("/").pop();
 // The mark in a ticked box: Win98's check.
 const tick = (u, color) => svg("mods/herdr-desk/base/icons/check.svg").w(u(7)).h(u(7)).text_color(color);
@@ -152,7 +152,7 @@ export default class Panel {
 
     // ---- which repository, which branch
     const line = (label, value, o = {}) => h_flex().gap(u(4)).items_center()
-      .child(div().flex_none().w(u(46)).text_color(C.gray).child(label))
+      .child(div().flex_none().w(u(46)).text_color(C.dim).child(label))
       .child(div().flex_1().min_w(0).truncate().when(Boolean(o.bold), (e) => e.font_weight(700)).when(Boolean(o.tip), (e) => e.id(`git-${label}`).tooltip(o.tip)).child(value));
     const head = v_flex().gap(u(3));
     if (this.root) {
@@ -167,7 +167,7 @@ export default class Panel {
       }
     } else {
       head.child(h_flex().gap(u(4)).items_center().child(win98Icon(u, "folder", 16)).child(div().flex_1().min_w(0).truncate().font_weight(700).child(this.loc?.cwd ? base(this.loc.cwd) || "/" : "No folder")))
-        .child(div().text_color(C.gray).child(this.finding ? "Looking for a repository..." : this.loc?.cwd ? "This folder is not in a Git repository." : "Focus a terminal to see its repository."));
+        .child(div().text_color(C.dim).child(this.finding ? "Looking for a repository..." : this.loc?.cwd ? "This folder is not in a Git repository." : "Focus a terminal to see its repository."));
       if (this.loc?.cwd) head.child(line("Path", this.loc.cwd, { tip: this.loc.cwd }));
     }
 
@@ -198,11 +198,11 @@ export default class Panel {
       parts.push(...this.changes.render(u, s, { row, most: MOST_ROWS, note, refresh: (c) => this.read(c) }));
       bar.child(button(u, "git-next", "Next unviewed", (_e, c) => { const f = files.find((x) => !viewed(x)); if (f) this.open(f); c.notify(); }, { h: 22, pad: [0, 6], disabled: !s || seen >= files.length }).flex_none())
         .child(div().flex_1())
-        .when(Boolean(s && files.length), (e) => e.child(div().flex_none().text_color(GREEN).child(`+${t.add}`)).child(div().flex_none().text_color(C.warn).child(`-${t.del}`)));
+        .when(Boolean(s && files.length), (e) => e.child(div().flex_none().text_color(GREEN).child(`+${t.add}`)).child(div().flex_none().text_color(C.warnText).child(`-${t.del}`)));
       if (s) count = `${s.total} changed, ${seen} viewed`;
     } else if (v === "history") {
       const h = this.history;
-      bar.child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(h.branch ? `Branch ${h.branch}` : "Checked out branch"))
+      bar.child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(h.branch ? `Branch ${h.branch}` : "Checked out branch"))
         .when(Boolean(h.branch), (e) => e.child(button(u, "git-head", "Back to HEAD", (_e, c) => { h.show(c, s, null); c.notify(); }, { h: 22, pad: [0, 6] }).flex_none()));
       parts.push(...h.render(u, s, { open, shows, onFile: (c, f) => this.open(f, c) }));
       count = h.status();
@@ -216,7 +216,7 @@ export default class Panel {
     }
 
     const body = v_flex().size_full().p(u(6)).gap(u(5)).child(group(u, head, { pad: [6, 6] })).child(modes).child(bar).children(parts)
-      .when(Boolean(this.error && s), (e) => e.child(div().flex_none().text_color(C.warn).truncate().child(this.error)))
+      .when(Boolean(this.error && s), (e) => e.child(div().flex_none().text_color(C.warnText).truncate().child(this.error)))
       .child(statusBar(u, [count, [s ? branchLine(s.branch, "\u2191", "\u2193") : "", 110]]));
     return page(u, body);
   }

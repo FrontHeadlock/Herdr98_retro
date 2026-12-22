@@ -518,7 +518,7 @@ export default class Dialog {
             })
             .child(programIcon(u, t.program, 16))
             .child(div().flex_1().truncate().child(`${t.name}${t.status ? ` (${t.status})` : ""}`))
-            .child(div().text_color(i === this.sel ? C.selectText : C.gray).child(t.address)),
+            .child(div().text_color(i === this.sel ? C.selectText : C.dim).child(t.address)),
         ),
       );
     return v_flex()
@@ -627,7 +627,7 @@ export default class Dialog {
         .child(this.check(u, "snd", "Play &sounds (startup, dialogs, games)", shared("win98.mute") !== true, () => setShared("win98.mute", shared("win98.mute") !== true)))
         .child(this.check(u, "clippy", "Show the &Office Assistant", shared("win98.clippy") !== "off", () => setShared("win98.clippy", shared("win98.clippy") === "off" ? "on" : "off")))
         .child(etch(u))
-        .child(v_flex().text_color(C.gray).children(lines("Sounds also follow Herdr's own setting\n(Control Panel > Alerts)."))),
+        .child(v_flex().text_color(C.dim).children(lines("Sounds also follow Herdr's own setting\n(Control Panel > Alerts)."))),
       v_flex()
         .gap(u(10))
         .p(u(6))
@@ -635,7 +635,7 @@ export default class Dialog {
         .child(this.radio(u, "s1", "&Small Fonts (pixel perfect)", scaleNow === 1, () => setShared("win98.scale", 1)))
         .child(this.radio(u, "s2", "&Large Fonts (every pixel doubled)", scaleNow === 2, () => setShared("win98.scale", 2)))
         .child(etch(u))
-        .child(v_flex().text_color(C.gray).children(lines(`Herdr's zoom is ${settings()?.zoom ?? 1}x; Herdr 98 draws whole\npixels at any zoom.`))),
+        .child(v_flex().text_color(C.dim).children(lines(`Herdr's zoom is ${settings()?.zoom ?? 1}x; Herdr 98 draws whole\npixels at any zoom.`))),
     ][this.page];
     return v_flex()
       .p(u(8))
@@ -747,7 +747,7 @@ export default class Dialog {
             .h(u(200))
             .id("ex-scroll")
             .overflow_y_scroll()
-            .child(items.length ? grid : div().p(u(10)).text_color(C.gray).child("This folder is empty.")),
+            .child(items.length ? grid : div().p(u(10)).text_color(C.dim).child("This folder is empty.")),
           { pad: [0, 0] },
         ),
       )

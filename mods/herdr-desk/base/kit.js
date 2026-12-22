@@ -29,6 +29,8 @@ export const C = {
   select: "#000080",
   selectText: "#ffffff",
   disabled: "#808080",
+  // Herdr98_retro: secondary text. gray is 2.2:1 on the face; this is 5.7:1 (tools/contrast.test.mjs).
+  dim: "#404040",
 };
 
 export const FONT = "Pixelated MS Sans Serif";

@@ -142,17 +142,17 @@ export default class TreeDialog {
       body = v_flex().p(u(10)).gap(u(7))
         .child(headline(u, gone.length ? `Forget ${n(gone.length, "worktree")}?` : "Forget lost worktrees", "their folders are already gone; nothing on disk is deleted, the branches stay"))
         .child(fact(u, "Folder", `${p.root}${p.on ? `  (on ${p.on})` : ""}`))
-        .when(gone.length > 0, (e) => e.child(rows("gt-gone", gone.map((g) => [null, `${base(g.path)}${g.branch ? ` (${g.branch})` : ""}   ${g.path}`]), C.gray)));
+        .when(gone.length > 0, (e) => e.child(rows("gt-gone", gone.map((g) => [null, `${base(g.path)}${g.branch ? ` (${g.branch})` : ""}   ${g.path}`]), C.dim)));
     } else {
       const changed = t?.changed ?? [], ignored = t?.ignored ?? [];
       body = v_flex().p(u(10)).gap(u(7))
         .child(headline(u, `Remove the worktree ${base(p.path)}?`, t?.branch ? `its folder is deleted; branch ${t.branch} stays, with its commits` : "its folder is deleted; it is on no branch"))
         .child(fact(u, "Folder", `${p.path}${p.on ? `  (on ${p.on})` : ""}`))
         .child(fact(u, "Branch", t ? (t.branch ?? (t.detached ? "(detached HEAD)" : "")) : "..."))
-        .when(changed.length > 0, (e) => e.child(line(u, "Not committed in it:")).child(rows("gt-changed", changed.map((c) => [c.code, c.path]), C.warn)))
+        .when(changed.length > 0, (e) => e.child(line(u, "Not committed in it:")).child(rows("gt-changed", changed.map((c) => [c.code, c.path]), C.warnText)))
         .when(block?.ok && ignored.length > 0, (e) => e
           .child(line(u, `Deleted with the folder, and in no commit (${n(ignored.length, "ignored entry", "ignored entries")}):`, true))
-          .child(rows("gt-ignored", ignored.map((x) => [null, x]), C.gray)));
+          .child(rows("gt-ignored", ignored.map((x) => [null, x]), C.dim)));
     }
     body = body
       .when(Boolean(block?.text), (e) => e.child(line(u, block.text, !block.calm)))

@@ -10,11 +10,11 @@ import { C, font, button, field } from "../w98.js";
 import { pulls, pull, recipients, deliver, browse } from "./repo.js";
 import { tallyText, reviewText, mergeText, fixCheckMessage, threadsMessage, ghProblem } from "./pr.js";
 
-const GREEN = "#006000", AMBER = "#b07000";
+const GREEN = "#005000", AMBER = "#b07000";
 const hover = () => "#dcdcf0";
 // Having no GitHub remote is an ordinary state, not a failure: it is said in grey.
-const tone = (error) => (/no GitHub remote/.test(error) ? C.gray : C.warn);
-const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.gray).child(text);
+const tone = (error) => (/no GitHub remote/.test(error) ? C.dim : C.warnText);
+const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.dim).child(text);
 // A check's or a pull request's state as a small square: red failed, amber running, green passed, hollow none.
 const dot = (u, state) => {
   const color = { fail: C.warn, pending: AMBER, pass: GREEN }[state];
@@ -139,19 +139,19 @@ export class PullsView {
   }
 
   render(u, s) {
-    if (this.list === null) return [field(u, empty(u, this.error || "Asking GitHub...", this.error ? tone(this.error) : C.gray), { pad: [1, 1] }).flex_1().min_h(0)];
+    if (this.list === null) return [field(u, empty(u, this.error || "Asking GitHub...", this.error ? tone(this.error) : C.dim), { pad: [1, 1] }).flex_1().min_h(0)];
     if (!this.list.length) return [field(u, empty(u, this.error || "No open pull requests in this repository."), { pad: [1, 1] }).flex_1().min_h(0)];
 
     // ---- the open pull requests
     const row = (p, i) => {
       const sel = this.sel === p.number, here = p.head === s.branch.name, ink = (x) => (sel ? C.white : x);
-      const review = { APPROVED: ["A", GREEN], CHANGES_REQUESTED: ["C", C.warn], REVIEW_REQUIRED: ["R", C.gray] }[p.review];
+      const review = { APPROVED: ["A", GREEN], CHANGES_REQUESTED: ["C", C.warnText], REVIEW_REQUIRED: ["R", C.dim] }[p.review];
       const r = h_flex().id(`git-pr-${i}`).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer()
         .tooltip(`#${p.number}  ${p.head}  by ${p.author}\nChecks: ${tallyText(p.checks)}\nReview: ${reviewText(p.review)}${here ? "\nThis is the checked out branch" : ""}`)
         .child(dot(u, p.checks.state))
-        .child(div().flex_none().text_color(ink(C.gray)).child(`#${p.number}`))
+        .child(div().flex_none().text_color(ink(C.dim)).child(`#${p.number}`))
         .child(div().flex_1().min_w(0).truncate().when(here, (e) => e.font_weight(700)).text_color(ink(C.text)).child(p.title))
-        .when(p.draft, (e) => e.child(div().flex_none().text_color(ink(C.gray)).child("draft")))
+        .when(p.draft, (e) => e.child(div().flex_none().text_color(ink(C.dim)).child("draft")))
         .when(Boolean(review), (e) => e.child(div().flex_none().w(u(8)).text_color(ink(review[1])).child(review[0])))
         .on_click((_e, cx) => this.pick(cx, s, p.number));
       return sel ? r.bg(C.navy) : r.hover((x) => x.bg(hover()));
@@ -167,7 +167,7 @@ export class PullsView {
     // ---- the selected one
     const merge = mergeText(pr), threads = pr.threads ?? [];
     const fact = (label, value, color) => h_flex().flex_none().gap(u(4))
-      .child(div().flex_none().w(u(46)).text_color(C.gray).child(label))
+      .child(div().flex_none().w(u(46)).text_color(C.dim).child(label))
       .child(div().flex_1().min_w(0).text_color(color ?? C.text).child(value));
     const approvals = pr.reviews.filter((r) => r.state === "APPROVED").map((r) => r.author);
     const reviewLine = reviewText(pr.reviewDecision) + (approvals.length ? ` (${approvals.join(", ")})` : "") + (pr.waiting.length ? `, waiting for ${pr.waiting.join(", ")}` : "");
@@ -175,18 +175,18 @@ export class PullsView {
       .child(div().id(`git-pr-title-${pr.number}`).flex_none().max_h(u(26)).overflow_hidden().font_weight(700).cursor_pointer().tooltip("Open on GitHub")
         .child(`#${pr.number} ${pr.title}`).on_click(() => browse(pr.url)))
       .child(h_flex().flex_none().gap(u(5))
-        .child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(`${pr.headRefName} -> ${pr.baseRefName}${pr.isDraft ? "  (draft)" : ""}`))
-        .child(div().flex_none().text_color(GREEN).child(`+${pr.additions}`)).child(div().flex_none().text_color(C.warn).child(`-${pr.deletions}`))
-        .child(div().flex_none().text_color(C.gray).child(`${pr.changedFiles} ${pr.changedFiles === 1 ? "file" : "files"}`)))
-      .child(fact("Checks", tallyText(pr.tally), pr.tally.fail ? C.warn : pr.tally.pending ? AMBER : undefined))
-      .child(fact("Review", reviewLine, pr.reviewDecision === "CHANGES_REQUESTED" ? C.warn : undefined))
-      .child(fact("Threads", threads.length ? `${threads.length} unresolved` : "None unresolved", threads.length ? C.warn : undefined))
-      .child(fact("Merge", merge.text, merge.bad ? C.warn : undefined)));
+        .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(`${pr.headRefName} -> ${pr.baseRefName}${pr.isDraft ? "  (draft)" : ""}`))
+        .child(div().flex_none().text_color(GREEN).child(`+${pr.additions}`)).child(div().flex_none().text_color(C.warnText).child(`-${pr.deletions}`))
+        .child(div().flex_none().text_color(C.dim).child(`${pr.changedFiles} ${pr.changedFiles === 1 ? "file" : "files"}`)))
+      .child(fact("Checks", tallyText(pr.tally), pr.tally.fail ? C.warnText : pr.tally.pending ? C.midText : undefined))
+      .child(fact("Review", reviewLine, pr.reviewDecision === "CHANGES_REQUESTED" ? C.warnText : undefined))
+      .child(fact("Threads", threads.length ? `${threads.length} unresolved` : "None unresolved", threads.length ? C.warnText : undefined))
+      .child(fact("Merge", merge.text, merge.bad ? C.warnText : undefined)));
     parts.push(h_flex().flex_none().gap(u(4))
       .child(button(u, "git-pr-open", "Open on GitHub", () => browse(pr.url), { h: 22, pad: [0, 6] }).flex_none())
       .child(button(u, "git-pr-threads", "Threads to agent...", (_e, cx) => this.ask(cx, s, threadsTitle(pr), threadsMessage(pr, threads, at(s))),
         { h: 22, pad: [0, 6], disabled: !threads.length, tooltip: "Write a message with the unresolved review threads for an agent" }).flex_none()));
-    if (this.notice) parts.push(div().flex_none().text_color(this.failed ? C.warn : GREEN).child(this.notice));
+    if (this.notice) parts.push(div().flex_none().text_color(this.failed ? C.warnText : GREEN).child(this.notice));
 
     const k = this.compose;
     if (k) {
@@ -200,15 +200,15 @@ export class PullsView {
           .child(div().flex_none().w(u(11)).h(u(11)).rounded(u(6)).border(u(1)).border_color(C.dark).bg(C.white).flex().items_center().justify_center()
             .when(on, (e) => e.child(div().w(u(5)).h(u(5)).rounded(u(3)).bg(C.dark))))
           .child(div().flex_shrink_0().max_w("55%").truncate().when(t.here, (e) => e.font_weight(700)).child(t.name))
-          .child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(t.here ? `${t.where}, in this repository` : t.where))
+          .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(t.here ? `${t.where}, in this repository` : t.where))
           .on_click((_e, cx) => { k.pick = t.id; cx.notify(); }));
       });
       const ready = Boolean(k.to?.some((t) => t.id === k.pick)) && Boolean(this.input.value().trim()) && !this.sending;
-      parts.push(div().flex_none().text_color(C.gray).child(`To an agent: ${k.title}`));
+      parts.push(div().flex_none().text_color(C.dim).child(`To an agent: ${k.title}`));
       parts.push(field(u, who, { pad: [1, 1] }).flex_none().h(u(Math.min(4, Math.max(1, k.to?.length ?? 1)) * 18 + 4)));
       parts.push(field(u, Textarea.new(this.input).size_full().font_family(font()).text_size(u(11)).line_height(`${u(14)}px`).text_color(C.text).bg(C.white), { pad: 3 }).flex_1().min_h(u(70)));
       parts.push(h_flex().flex_none().gap(u(4))
-        .child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(k.to?.length && !k.pick ? "Choose who gets it." : "Sent only on Send."))
+        .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(k.to?.length && !k.pick ? "Choose who gets it." : "Sent only on Send."))
         .child(button(u, "git-pr-cancel", "Cancel", (_e, cx) => { this.compose = null; cx.notify(); }, { h: 22, pad: [0, 8] }).flex_none())
         .child(button(u, "git-pr-send", this.sending ? "Sending..." : "Send", (_e, cx) => this.send(cx, s), { h: 22, pad: [0, 10], bold: true, disabled: !ready }).flex_none()));
       return parts;
@@ -221,8 +221,8 @@ export class PullsView {
       const r = h_flex().id(`git-pr-check-${i}`).flex_none().h(u(c.state === "fail" ? 22 : 18)).px(u(3)).gap(u(4)).items_center().cursor_pointer().hover((x) => x.bg(hover()))
         .tooltip(`${c.workflow ? `${c.workflow} / ` : ""}${c.name}: ${STATE[c.state]}\nClick to open its page`)
         .child(dot(u, c.state))
-        .child(div().flex_shrink_0().max_w("60%").truncate().text_color(c.state === "skip" ? C.gray : C.text).child(c.name))
-        .child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(c.workflow))
+        .child(div().flex_shrink_0().max_w("60%").truncate().text_color(c.state === "skip" ? C.dim : C.text).child(c.name))
+        .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(c.workflow))
         .when(c.state === "fail", (e) => e.child(button(u, `git-pr-fix-${i}`, "Fix...", (_e, cx) => this.ask(cx, s, `check "${c.name}" of #${pr.number}`, fixCheckMessage(pr, c, at(s))),
           { h: 18, pad: [0, 5], tooltip: "Write a message about this failure for an agent" }).flex_none()))
         .on_click(() => browse(c.url || pr.url));

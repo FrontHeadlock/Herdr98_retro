@@ -13,11 +13,11 @@ import { MOD, PART, DONE, VIEWED, PIN, log, unpushed, commitFiles, refs, termina
 import { fileKey, isViewed } from "./git.js";
 import { ago, stamp, track } from "./history.js";
 
-const GREEN = "#006000", PAGE = 100;
+const GREEN = "#005000", PAGE = 100;
 const base = (p) => String(p).split("/").pop();
 const dir = (p) => { const i = String(p).lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i + 1); };
 const hover = () => "#dcdcf0";
-const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.gray).child(text);
+const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.dim).child(text);
 
 /**
  * One file of a list: status letter, name, folder, lines added and removed. o: { sel (shown in the diff window),
@@ -25,16 +25,16 @@ const empty = (u, text, color) => div().p(u(6)).text_color(color ?? C.gray).chil
  */
 export function fileRow(u, id, f, o = {}) {
   const ink = (c) => (o.sel ? C.white : c);
-  const letter = { M: C.navy, A: GREEN, D: C.warn, U: C.warn, "?": C.gray };
+  const letter = { M: C.navy, A: GREEN, D: C.warnText, U: C.warnText, "?": C.dim };
   let r = h_flex().id(id).flex_none().h(u(18)).px(u(3)).gap(u(4)).items_center().cursor_pointer()
     .tooltip(f.path)
     .when(Boolean(o.box), (e) => e.child(o.box))
     .child(div().flex_none().w(u(9)).text_color(ink(letter[f.status] ?? C.text)).child(f.status))
     .child(h_flex().flex_1().min_w(0).gap(u(4))
-      .child(div().flex_shrink_0().max_w("70%").truncate().text_color(ink(o.done ? C.gray : C.text)).child(base(f.path)))
-      .child(div().flex_1().min_w(0).truncate().text_color(ink(C.gray)).child(dir(f.path))))
+      .child(div().flex_shrink_0().max_w("70%").truncate().text_color(ink(o.done ? C.dim : C.text)).child(base(f.path)))
+      .child(div().flex_1().min_w(0).truncate().text_color(ink(C.dim)).child(dir(f.path))))
     .child(div().flex_none().text_color(ink(GREEN)).child(f.fresh ? "new" : f.binary ? "bin" : f.add ? `+${f.add}` : ""))
-    .child(div().flex_none().text_color(ink(C.warn)).child(!f.fresh && !f.binary && f.del ? `-${f.del}` : ""))
+    .child(div().flex_none().text_color(ink(C.warnText)).child(!f.fresh && !f.binary && f.del ? `-${f.del}` : ""))
     .when(Boolean(o.tail), (e) => e.child(o.tail));
   if (o.onClick) r = r.on_click((e, c) => o.onClick(e, c));
   return o.sel ? r.bg(C.navy) : r.hover((x) => x.bg(hover()));
@@ -123,7 +123,7 @@ export class HistoryView {
     const now = Date.now() / 1000, marks = shared(VIEWED) ?? {};
     const chip = (r) => div().flex_none().max_w(u(84)).truncate().px(u(2)).border(u(1))
       .when(r.head, (e) => e.border_color(C.navy).bg(C.navy).text_color(C.white))
-      .when(!r.head, (e) => e.border_color(C.gray).bg(C.white).text_color(r.kind === "tag" ? C.mid : C.gray))
+      .when(!r.head, (e) => e.border_color(C.gray).bg(C.white).text_color(r.kind === "tag" ? C.midText : C.dim))
       .child(r.name);
     const row = (c, i) => {
       const sel = this.sel === c.sha, up = this.ahead.has(c.sha), ink = (x) => (sel ? C.white : x);
@@ -131,13 +131,13 @@ export class HistoryView {
         .tooltip(`${c.sha.slice(0, 7)}  ${c.author}  ${stamp(c.at)}${up ? "  (not pushed)" : ""}${c.parents.length > 1 ? "  (merge)" : ""}`)
         .child(div().flex_none().w(u(8)).text_color(ink(GREEN)).child(up ? "\u2191" : ""))
         .children(c.refs.filter((x) => x.kind !== "head").slice(0, 2).map(chip))
-        .child(div().flex_1().min_w(0).truncate().text_color(ink(c.parents.length > 1 ? C.gray : C.text)).child(c.subject || "(no message)"))
-        .child(div().flex_none().text_color(ink(C.gray)).child(ago(c.at, now)))
+        .child(div().flex_1().min_w(0).truncate().text_color(ink(c.parents.length > 1 ? C.dim : C.text)).child(c.subject || "(no message)"))
+        .child(div().flex_none().text_color(ink(C.dim)).child(ago(c.at, now)))
         .on_click((_e, cx) => this.pick(cx, s, c));
       return sel ? r.bg(C.navy) : r.hover((x) => x.bg(hover()));
     };
     const list = v_flex().id(`git-log-${s.root}-${this.branch ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar();
-    if (this.error && !this.commits.length) list.child(empty(u, this.error, C.warn));
+    if (this.error && !this.commits.length) list.child(empty(u, this.error, C.warnText));
     else if (!this.key) list.child(empty(u, "Reading..."));
     else if (!this.commits.length) list.child(empty(u, "No commits yet."));
     else {
@@ -151,7 +151,7 @@ export class HistoryView {
     if (c) {
       const files = v_flex().id(`git-cf-${c.sha}`).flex_1().min_h(0).overflow_y_scrollbar();
       if (!this.files) files.child(empty(u, "Reading..."));
-      else if (this.fileError) files.child(empty(u, this.fileError, C.warn));
+      else if (this.fileError) files.child(empty(u, this.fileError, C.warnText));
       else if (!this.files.length) files.child(empty(u, c.parents.length > 1 ? "A merge with nothing changed against its first parent." : "No files changed."));
       else this.files.slice(0, 400).forEach((f, i) => {
         const sel = Boolean(o.shows && o.open?.commit?.sha === c.sha && o.open.root === s.root && o.open.path === f.path);
@@ -161,8 +161,8 @@ export class HistoryView {
       parts.push(v_flex().flex_none().h(u(200)).gap(u(3))
         .child(h_flex().flex_none().gap(u(5)).items_center()
           .child(div().flex_none().font_weight(700).child(c.sha.slice(0, 7)))
-          .child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(`${c.author}, ${stamp(c.at)}`))
-          .when(Boolean(this.files?.length), (e) => e.child(div().flex_none().text_color(GREEN).child(`+${add}`)).child(div().flex_none().text_color(C.warn).child(`-${del}`))))
+          .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(`${c.author}, ${stamp(c.at)}`))
+          .when(Boolean(this.files?.length), (e) => e.child(div().flex_none().text_color(GREEN).child(`+${add}`)).child(div().flex_none().text_color(C.warnText).child(`-${del}`))))
         .child(div().id(`git-cs-${c.sha}`).flex_none().max_h(u(39)).overflow_hidden().tooltip(c.subject).child(c.subject || "(no message)"))
         .child(field(u, files, { pad: [1, 1] }).flex_1().min_h(0)));
     }
@@ -208,7 +208,7 @@ export class BranchesView {
   /** o: { onBranch(name or null for the checked out one) }. */
   render(u, s, o) {
     const now = Date.now() / 1000, pin = shared(PIN);
-    const caption = (text) => div().flex_none().text_color(C.gray).child(text);
+    const caption = (text) => div().flex_none().text_color(C.dim).child(text);
     // A branch that a worktree has checked out cannot be deleted: the small button says where it is.
     const held = new Map(this.worktrees.filter((w) => w.branch).map((w) => [w.branch, w.path]));
     const branch = (b, i) => {
@@ -217,8 +217,8 @@ export class BranchesView {
         .tooltip(`${b.sha.slice(0, 7)}  ${b.subject}${b.upstream ? `\nTracks ${b.upstream}` : "\nNo upstream"}`)
         .child(div().flex_none().w(u(8)).flex().items_center().when(b.current, (e) => e.child(div().w(u(5)).h(u(5)).rounded(u(3)).bg(C.text))))
         .child(div().flex_1().min_w(0).truncate().when(b.current, (e) => e.font_weight(700)).child(b.name))
-        .child(div().flex_none().text_color(b.gone ? C.warn : t === "local" ? C.gray : GREEN).child(t))
-        .child(div().flex_none().w(u(24)).text_right().text_color(C.gray).child(ago(b.at, now)))
+        .child(div().flex_none().text_color(b.gone ? C.warnText : t === "local" ? C.dim : GREEN).child(t))
+        .child(div().flex_none().w(u(24)).text_right().text_color(C.dim).child(ago(b.at, now)))
         .child(button(u, `git-b-del-${i}`, div().w(u(7)).h(u(1)).bg(at || b.current ? C.gray : C.text), () => openTree("branch", s, null, b.name),
           { w: 15, h: 14, pad: [0, 0], radius: 3, disabled: Boolean(at) || b.current, tooltip: b.current ? "Checked out here: it cannot be deleted" : at ? `Checked out in ${at}: it cannot be deleted` : "Delete this branch..." }).flex_none())
         .on_click((_e, cx) => { o.onBranch(b.current ? null : b.name, cx); cx.notify(); });
@@ -229,10 +229,10 @@ export class BranchesView {
         .tooltip(`${w.path}${here ? "\nShown now" : "\nClick to show this worktree and stay on it"}`)
         .child(win98Icon(u, here ? "folder-open" : "folder", 16))
         .child(div().flex_shrink_0().max_w("45%").truncate().when(here, (e) => e.font_weight(700)).child(base(w.path)))
-        .child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(w.bare ? "(bare)" : w.detached ? `(detached ${String(w.sha ?? "").slice(0, 7)})` : w.branch ?? ""))
-        .when(w.locked, (e) => e.child(div().flex_none().text_color(C.gray).child("locked")))
-        .when(w.prunable, (e) => e.child(div().flex_none().text_color(C.warn).child("missing")))
-        .child(div().flex_none().text_color(n ? C.text : C.gray).child(n ? `${n} term.` : ""))
+        .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(w.bare ? "(bare)" : w.detached ? `(detached ${String(w.sha ?? "").slice(0, 7)})` : w.branch ?? ""))
+        .when(w.locked, (e) => e.child(div().flex_none().text_color(C.dim).child("locked")))
+        .when(w.prunable, (e) => e.child(div().flex_none().text_color(C.warnText).child("missing")))
+        .child(div().flex_none().text_color(n ? C.text : C.dim).child(n ? `${n} term.` : ""))
         .when(!w.bare && !w.prunable, (e) => e.child(button(u, `git-w-agent-${i}`, "Agent...", () => openAgent({ folder: w.path, on: s.on ?? null }), { h: 16, pad: [0, 4], tooltip: "Start an agent in this worktree..." }).flex_none()))
         // The first one listed is the main checkout: it is never removed.
         .when(i > 0 && !w.bare && !w.prunable, (e) => e.child(button(u, `git-w-remove-${i}`, "Remove...", () => openTree("remove", s, w.path), { h: 16, pad: [0, 4], disabled: w.locked, tooltip: w.locked ? "Locked: unlock it in a terminal first" : "Delete this worktree's folder (its branch stays)..." }).flex_none()))
@@ -240,7 +240,7 @@ export class BranchesView {
         .on_click((_e, cx) => { if (!w.bare && !w.prunable) setShared(PIN, pinned ? null : { cwd: w.path, on: s.on }); cx.notify(); });
     };
     const blist = v_flex().id(`git-branches-${s.root}`).flex_1().min_h(0).overflow_y_scrollbar();
-    if (this.error) blist.child(empty(u, this.error, C.warn));
+    if (this.error) blist.child(empty(u, this.error, C.warnText));
     else if (!this.key) blist.child(empty(u, "Reading..."));
     else if (!this.branches.length) blist.child(empty(u, "No branches yet."));
     else this.branches.forEach((b, i) => blist.child(branch(b, i)));

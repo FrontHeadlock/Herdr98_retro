@@ -22,7 +22,7 @@ import { writer } from "./write.js";
 const git = writer(exec);
 
 // Added and removed lines, and the changed words inside them.
-const ADD = "#dcffdc", DEL = "#ffdcdc", ADD_MARK = "#9ee89e", DEL_MARK = "#ff9f9f", GREEN = "#006000";
+const ADD = "#dcffdc", DEL = "#ffdcdc", ADD_MARK = "#9ee89e", DEL_MARK = "#ff9f9f", GREEN = "#005000";
 const base = (p) => String(p).split("/").pop();
 // What tells one request from another: the repository, the commit (none: what is not committed) and the file.
 const keyOf = (r) => (r?.path ? JSON.stringify([r.on ?? null, r.root, r.commit?.sha ?? null, r.path]) : null);
@@ -166,18 +166,18 @@ export default class Viewer {
     const [, , lh, cw] = t, h = u(lh), gutter = u(this.digits * cw + 6);
     if (r.kind === "hunk" || r.kind === "gap") {
       const text = r.kind === "gap" ? `... ${r.count} unchanged ${r.count === 1 ? "line" : "lines"} ...` : `@@ -${r.old} +${r.next} @@ ${r.note ?? ""}`;
-      return div().w_full().h(h).flex_none().px(u(6)).truncate().bg(C.light).text_color(C.gray).child(text);
+      return div().w_full().h(h).flex_none().px(u(6)).truncate().bg(C.light).text_color(C.dim).child(text);
     }
     if (r.kind === "raw") return div().w_full().h(h).flex_none().px(u(6)).whitespace_nowrap().child(r.text || " ");
     if (r.pieces === undefined) r.pieces = r.kind === " " ? null : diff.pieces(r.text, diff.words(r.text, r.pair));
-    const num = (n) => div().flex_none().w(gutter).h_full().pr(u(3)).text_right().text_color(C.gray).child(n === undefined ? "" : String(n));
+    const num = (n) => div().flex_none().w(gutter).h_full().pr(u(3)).text_right().text_color(C.dim).child(n === undefined ? "" : String(n));
     const mark = r.kind === "+" ? ADD_MARK : DEL_MARK;
     const text = !r.pieces || r.pieces.length < 2
       ? div().flex_none().whitespace_nowrap().child(r.text || " ")
       : h_flex().flex_none().children(r.pieces.map((p) => div().flex_none().whitespace_nowrap().when(p.mark, (e) => e.bg(mark)).child(p.text)));
     return h_flex().w_full().h(h).flex_none().when(r.kind === "+", (e) => e.bg(ADD)).when(r.kind === "-", (e) => e.bg(DEL))
       .child(num(r.old)).child(num(r.next).border_r(u(1)).border_color(C.light))
-      .child(div().flex_none().w(u(cw * 2)).h_full().flex().justify_center().text_color(r.kind === "+" ? GREEN : r.kind === "-" ? C.warn : C.gray).child(r.kind === " " ? " " : r.kind))
+      .child(div().flex_none().w(u(cw * 2)).h_full().flex().justify_center().text_color(r.kind === "+" ? GREEN : r.kind === "-" ? C.warnText : C.dim).child(r.kind === " " ? " " : r.kind))
       .child(text);
   }
 
@@ -199,9 +199,9 @@ export default class Viewer {
       .child(btn("copy", "Copy Path", (c) => { if (req) { c.write_to_clipboard(`${req.root}/${req.path}`); this.notice = "Copied the path"; } }, { disabled: !req }));
 
     let body;
-    const message = (text, color) => div().size_full().p(u(8)).bg(C.white).text_color(color ?? C.gray).child(text);
+    const message = (text, color) => div().size_full().p(u(8)).bg(C.white).text_color(color ?? C.dim).child(text);
     if (!req) body = message("Click a file in the Git tab to see what changed in it.");
-    else if (this.error) body = message(this.error, C.warn);
+    else if (this.error) body = message(this.error, C.warnText);
     else if (!s || (this.loading && !this.doc && !f)) body = message("Reading...");
     else if (!f) body = message(req.commit ? `${req.path} was not changed by commit ${req.commit.sha.slice(0, 7)}.` : `${req.path} has no changes now: it matches HEAD.`);
     else if (!this.rows.length) body = message(this.doc?.note ?? "Nothing to show.");
@@ -214,8 +214,8 @@ export default class Viewer {
             (range) => rows.slice(range.start, range.end).map((r) => this.row(r, u, t))).size_full())))
         .child(Scrollbar.vertical(list).viewport_from_layout().absolute().inset_0());
     }
-    const note = this.doc?.note && this.rows.length ? div().flex_none().px(u(4)).py(u(2)).text_color(C.warn).child(this.doc.note) : null;
-    const cut = this.doc?.cut ? div().flex_none().px(u(4)).py(u(2)).text_color(C.gray).child(`Only the first ${diff.MOST} lines are shown.`) : null;
+    const note = this.doc?.note && this.rows.length ? div().flex_none().px(u(4)).py(u(2)).text_color(C.warnText).child(this.doc.note) : null;
+    const cut = this.doc?.cut ? div().flex_none().px(u(4)).py(u(2)).text_color(C.dim).child(`Only the first ${diff.MOST} lines are shown.`) : null;
     // A file git does not track has no line counts in the list: they come from what was read.
     const n = f?.fresh && this.doc ? diff.counts(this.doc) : f;
     const counts = n ? `+${n.add ?? 0} -${n.del ?? 0}` : "";

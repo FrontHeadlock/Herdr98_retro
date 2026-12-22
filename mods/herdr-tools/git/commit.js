@@ -13,9 +13,9 @@ import { commitText } from "./git.js";
 import { writer, StagedChanged } from "./write.js";
 
 const git = writer(exec);
-const GREEN = "#006000";
+const GREEN = "#005000";
 const base = (p) => String(p).split("/").pop();
-const LETTER = () => ({ M: C.navy, A: GREEN, D: C.warn });
+const LETTER = () => ({ M: C.navy, A: GREEN, D: C.warnText });
 
 export default class CommitDialog {
   init(p, cx) {
@@ -74,7 +74,7 @@ export default class CommitDialog {
     const block = this.blocked();
 
     const list = v_flex().id("gc-files").flex_1().min_h(0).overflow_y_scrollbar();
-    if (this.staged === null) list.child(div().p(u(4)).text_color(C.gray).child(this.error ? "" : "Reading what is staged..."));
+    if (this.staged === null) list.child(div().p(u(4)).text_color(C.dim).child(this.error ? "" : "Reading what is staged..."));
     files.forEach((f) => list.child(h_flex().flex_none().h(u(16)).px(u(3)).gap(u(4)).items_center()
       .child(div().flex_none().w(u(9)).text_color(letter[f.status] ?? C.text).child(f.status))
       .child(div().flex_1().min_w(0).truncate().child(f.path))));

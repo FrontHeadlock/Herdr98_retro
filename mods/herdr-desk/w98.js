@@ -12,6 +12,10 @@ const W = {
   text: "#000000", gray: "#808080", white: "#ffffff", navy: "#000080", blue: "#1084d0",
   title: "#ffffff", inactive: "#808080", inactive2: "#b5b5b5", inactiveText: "#c0c0c0",
   desktop: "#008080", tip: "#ffffe1", warn: "#c00000", mid: "#808000",
+  // Text. gray, warn and mid are for fills, borders and strokes: as text on the face they are 2.2:1, 3.6:1 and
+  // 2.3:1. These read at 4.5:1 or better on the face and on white (tools/contrast.test.mjs): dim for what is
+  // secondary, warnText and midText for the two warning levels. disabled is a control that cannot be used.
+  dim: "#404040", warnText: "#800000", midText: "#505000", disabled: "#808080",
 };
 /**
  * Always false. There was a second, System 7 skin for layouts named Herdr7*; it is gone. The function stays
@@ -130,6 +134,15 @@ export function gradient(from, to, angle = 90) {
   return window.paint_path(RECT(), Background.linear_gradient(angle, from, to)).absolute().top(0).left(0).size_full();
 }
 
+/**
+ * A layer that fills its parent (relative) with diagonal lines of `color`: a bar or a legend mark that is told
+ * apart by its pattern, not only by a paler color. One Win98 pixel wide, every fourth pixel, at any zoom.
+ */
+export function hatch(u, color) {
+  const px = Math.max(1, u(1) * (Number(settings()?.zoom) || 1));
+  return window.paint_path(RECT(), Background.pattern_slash(color, px, px * 4)).absolute().top(0).left(0).size_full();
+}
+
 /** The active title bar: navy-to-blue, bold white title, optional icon and right-side controls. */
 export function titleBar(u, o) {
   return h_flex().id(o.id ?? "title").relative().flex_none().w_full().h(u(o.height ?? 18)).items_center().pl(u(3)).pr(u(2)).gap(u(3))
@@ -216,7 +229,9 @@ export function statusBar(u, parts) {
   const row = h_flex().flex_none().w_full().h(u(19)).gap(u(2));
   parts.forEach((p, i) => {
     const [text, w] = Array.isArray(p) ? p : [p, 0];
-    const cell = bevel(u, "well", div().truncate().child(String(text ?? "")), { pad: [1, 3] });
+    // A cell cuts its text at its edge: the whole text is its tooltip (ids sb-0, sb-1, ...: one bar a view).
+    const say = String(text ?? "");
+    const cell = bevel(u, "well", div().id(`sb-${i}`).truncate().when(Boolean(say), (e) => e.tooltip(say)).child(say), { pad: [1, 3] });
     row.child(w ? cell.flex_none().w(u(w)) : i === 0 ? cell.flex_1().min_w(0) : cell.flex_none());
   });
   return row;

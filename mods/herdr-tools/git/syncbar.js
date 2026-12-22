@@ -12,7 +12,7 @@ import { MOD, PART, DONE } from "./repo.js";
 import { writer } from "./write.js";
 
 const git = writer(exec);
-const GREEN = "#006000";
+const GREEN = "#005000";
 const keyOf = (s) => (s ? JSON.stringify([s.on ?? null, s.root]) : null);
 
 export class SyncBar {
@@ -66,7 +66,7 @@ export class SyncBar {
         tooltip: off ? "No branch is checked out" : !b.upstream ? "This branch has no upstream" : `Fast-forward ${b.name} to ${b.upstream}: you are asked to confirm` }).flex_none())
       .child(button(u, "git-push", "Push...", () => this.open("push", s), { h: 20, pad: [0, 6], bold: b.ahead > 0 || (!off && !b.upstream), disabled: off,
         tooltip: off ? "No branch is checked out" : !b.upstream ? `Publish ${b.name} to the remote: you are asked to confirm` : `Push ${b.name} to ${b.upstream}, not forced: you are asked to confirm` }).flex_none());
-    const note = this.notice ? div().id("git-sync-say").flex_none().truncate().text_color(this.failed ? C.warn : GREEN).tooltip(this.notice).child(this.notice) : null;
+    const note = this.notice ? div().id("git-sync-say").flex_none().truncate().text_color(this.failed ? C.warnText : GREEN).tooltip(this.notice).child(this.notice) : null;
     return { row, note };
   }
 }

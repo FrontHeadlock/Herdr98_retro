@@ -56,6 +56,10 @@ function find(n, id) {
 }
 // Three colors that stay apart: navy, blue, olive.
 const tones = () => [C.navy, C.blue, C.mid];
+// And three line styles, for whoever cannot tell the colors apart: solid, dashed, dotted. STYLES: the chart's
+// dash patterns; MARKS: the same as a 14 px sample beside a reading, [piece width, gap, pieces].
+const STYLES = [null, [6, 3], [2, 3]],
+  MARKS = [[14, 0, 1], [5, 4, 2], [2, 2, 4]];
 
 // Where a network problem likely is, from the latest probes: [sentence, bad].
 function diagnose(d) {
@@ -97,8 +101,8 @@ function levels(d) {
   if (fat && fat.v * 2 ** 20 >= d.ramTotal * 0.25) add("procs", 1, `${fat.n} ${mem(fat.v)}`);
   if (d.inet) {
     const probes = [d.router && !d.router.blocked ? d.router : null, d.inet, d.dns].filter(Boolean);
-    if (probes.some((s) => s.loss > 0 && !(s === d.router && s.loss >= 100 && d.inet.loss === 0))) add("net", 2, "Network loss");
-    else if (probes.some((s) => (s.max ?? 0) > SLOW || (s === d.dns && (s.avg ?? 0) > SLOW))) add("net", 1, "Network slow");
+    if (probes.some((s) => s.loss > 0 && !(s === d.router && s.loss >= 100 && d.inet.loss === 0))) add("net", 2, "Loss");
+    else if (probes.some((s) => (s.max ?? 0) > SLOW || (s === d.dns && (s.avg ?? 0) > SLOW))) add("net", 1, "Slow");
   }
   if ((d.cpuTemp != null && d.cpuTemp >= HOT) || (d.thermPressure ?? 0) >= 2)
     add("temp", 2, d.cpuTemp != null ? `CPU ${Math.round(d.cpuTemp)}°C` : "Thermal pressure");
@@ -250,11 +254,15 @@ export default class SpaceDesk extends View {
     const T = (s) => div().child(String(s));
     const note = (s, warn) =>
       div()
-        .text_color(warn ? C.warn : C.gray)
+        .text_color(warn ? C.warnText : C.dim)
         .child(s);
     const now = minute(Date.now()),
       slots = Array.from({ length: HISTORY }, (_, n) => this.hist[now - HISTORY + 1 + n]);
-    // A box with a title strip: plain when fine, olive with "!" on a warning, red with "⚠" on a problem.
+    // The band of a warning (olive, black letters) or of a problem (red, white letters). White on the olive is
+    // 4.2:1, black is 5:1 (tools/contrast.test.mjs).
+    const flag = (lv) => (e) => e.bg(lv > 1 ? C.warn : C.mid).text_color(lv > 1 ? C.white : C.text);
+    // A box with a title strip: plain when fine, olive with "!" on a warning, red with "⚠" on a problem. A problem
+    // is flagged here and in the header line; in the network box, which used to repeat it, the readings stay black.
     const section = (title, lv, right, body) => {
       const strip = h_flex()
         .justify_between()
@@ -262,7 +270,7 @@ export default class SpaceDesk extends View {
         .gap(u(6))
         .px(u(4))
         .py(u(1))
-        .when(lv > 0, (e) => e.bg(lv > 1 ? C.warn : C.mid).text_color(C.white))
+        .when(lv > 0, flag(lv))
         .child(
           div()
             .flex_none()
@@ -271,11 +279,13 @@ export default class SpaceDesk extends View {
         )
         .child(
           div()
+            .id(`sys-strip-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`)
             .flex_1()
             .min_w(0)
             .text_right()
             .truncate()
-            .when(!lv, (e) => e.text_color(C.gray))
+            .when(Boolean(right), (e) => e.tooltip(right))
+            .when(!lv, (e) => e.text_color(C.dim))
             .child(right ?? ""),
         );
       return group(u, v_flex().gap(u(5)).child(strip).child(body), { pad: [4, 6] });
@@ -290,7 +300,7 @@ export default class SpaceDesk extends View {
             .child(T(label))
             .child(
               div()
-                .when(Boolean(bad), (e) => e.text_color(C.warn))
+                .when(Boolean(bad), (e) => e.text_color(C.warnText))
                 .child(value),
             ),
         )
@@ -329,7 +339,7 @@ export default class SpaceDesk extends View {
               .child(T(t)),
           ),
         );
-    const axis = (l, m, r) => h_flex().justify_between().text_color(C.gray).child(T(l)).child(T(m)).child(T(r));
+    const axis = (l, m, r) => h_flex().justify_between().text_color(C.dim).child(T(l)).child(T(m)).child(T(r));
     // Last HISTORY minutes as Win98 bars in a sunken white box, one bar per minute (oldest left).
     // pick(bucket) -> [value|null, bad, warn]; o.max: fixed scale.
     const graph = (label, value, bad, pick, o = {}) => {
@@ -358,7 +368,7 @@ export default class SpaceDesk extends View {
             .child(T(label))
             .child(
               div()
-                .text_color(bad ? C.warn : C.text)
+                .text_color(bad ? C.warnText : C.text)
                 .child(value),
             ),
         )
@@ -413,6 +423,7 @@ export default class SpaceDesk extends View {
           if (!runs.length) continue;
           let b = PathBuilder.stroke(u(1.5)),
             bridge = null;
+          if (s.dash) b = b.dash_array(s.dash);
           runs.forEach((r, n) => {
             if (r.length === 1) b = b.move_to(X(r[0].x - 0.006), Y(r[0].v)).line_to(X(r[0].x + 0.006), Y(r[0].v));
             else
@@ -432,12 +443,14 @@ export default class SpaceDesk extends View {
       }
       return bevel(u, "field", box, { pad: [2, 2], bg: C.white });
     };
-    const series = (key, color) => ({
+    const series = (key, color, dash) => ({
       color,
+      dash,
       pts: slots.map((b, i) => (b?.[key] == null ? null : { x: (i + 0.5) / HISTORY, v: b[key], i })),
     });
     const boxes = v_flex().gap(u(6)),
-      lv = levels(d);
+      lv = levels(d),
+      [dx, dxBad] = diagnose(d);
     let problems = [];
     if (d && d.ramTotal) {
       const P = { 1: "Normal", 2: "Warning", 4: "Critical" },
@@ -475,7 +488,7 @@ export default class SpaceDesk extends View {
                 .child(T("Memory"))
                 .child(
                   div()
-                    .when(memBad, (e) => e.text_color(C.warn))
+                    .when(memBad, (e) => e.text_color(C.warnText))
                     .child(`${P[d.pressure] ?? "Normal"} · ${GB(d.ramUsed)} / ${GB(d.ramTotal)} GB`),
                 ),
             )
@@ -501,7 +514,7 @@ export default class SpaceDesk extends View {
                   .min_w(0)
                   .text_right()
                   .truncate()
-                  .text_color(C.gray)
+                  .text_color(C.dim)
                   .child(`${d.memFree ?? Math.round(100 - used)}% free`),
               ),
             ),
@@ -516,16 +529,16 @@ export default class SpaceDesk extends View {
 
       // 2. top programs
       if (d.procs) {
-        const row = (a, right, bad) =>
+        const row = (id, a, right, bad) =>
           h_flex()
             .justify_between()
             .gap(u(6))
-            .when(Boolean(bad), (e) => e.text_color(C.warn))
-            .child(div().flex_1().min_w(0).truncate().child(a))
+            .when(Boolean(bad), (e) => e.text_color(C.warnText))
+            .child(div().id(id).flex_1().min_w(0).truncate().tooltip(a).child(a))
             .child(div().flex_none().child(right));
         const who = (x) => `${x.n}${x.c > 1 ? ` (${x.c})` : ""}`;
-        const cpuRows = (d.procs.cpu ?? []).filter((x) => x.v >= 0.1).map((x) => row(who(x), `${x.v.toFixed(1)}%`, x.v >= 50));
-        const sub = (s, right) => h_flex().justify_between().child(T(s).font_weight(700)).child(div().text_color(C.gray).child(right));
+        const cpuRows = (d.procs.cpu ?? []).filter((x) => x.v >= 0.1).map((x, i) => row(`sys-proc-cpu-${i}`, who(x), `${x.v.toFixed(1)}%`, x.v >= 50));
+        const sub = (s, right) => h_flex().justify_between().child(T(s).font_weight(700)).child(div().text_color(C.dim).child(right));
         boxes.child(
           section(
             "Programs",
@@ -536,15 +549,15 @@ export default class SpaceDesk extends View {
               .child(sub("Top CPU", "% of all cores"))
               .children(cpuRows.length ? cpuRows : [note("No program above 0.1%")])
               .child(sub("Top memory", "resident"))
-              .children((d.procs.mem ?? []).map((x) => row(who(x), mem(x.v), x.v * 2 ** 20 >= d.ramTotal * 0.25))),
+              .children((d.procs.mem ?? []).map((x, i) => row(`sys-proc-mem-${i}`, who(x), mem(x.v), x.v * 2 ** 20 >= d.ramTotal * 0.25))),
           ),
         );
       }
 
       // 3. network latency: router, internet and DNS on one chart
-      const gwS = series("r", t1),
-        inS = series("i", t2),
-        dnS = series("d", t3);
+      const gwS = series("r", t1, STYLES[0]),
+        inS = series("i", t2, STYLES[1]),
+        dnS = series("d", t3, STYLES[2]);
       const peak = Math.max(0, ...[gwS, inS, dnS].flatMap((s) => s.pts.map((p) => p?.v ?? 0)));
       // 30 ms unless a probe goes past it: a home network's 2-10 ms then takes a third of the box, so its
       // changes show, while a gridline every 10 ms says what the height means.
@@ -557,30 +570,43 @@ export default class SpaceDesk extends View {
             : null,
       );
       const blocked = Boolean(d.router?.blocked);
-      // One line per probe, its color doubling as the chart's legend.
-      const line = (color, name, addr, s, bad) =>
-        h_flex()
+      // One line per probe, opening with a sample of its line in the chart: the color and the style (solid,
+      // dashed, dotted) are the chart's legend. The readings stay black; a value that is
+      // wrong (no reply, a slow maximum, any loss; for DNS a slow average too) is bold. The parts do not shrink,
+      // so a narrow panel cuts the line at its edge: the whole of it is the tooltip.
+      const line = (id, n, name, addr, s, slowAvg) => {
+        const [w, gap, count] = MARKS[n],
+          color = tones()[n];
+        const mark = h_flex()
+          .flex_none()
+          .w(u(14))
+          .h(u(8))
+          .items_center()
+          .gap(u(gap))
+          .children(Array.from({ length: count }, () => div().flex_none().w(u(w)).h(u(2)).bg(color)));
+        const parts = !s
+          ? [["no data", true]]
+          : s.blocked
+            ? [["no access", false]]
+            : s.avg == null
+              ? [["no reply", true], ["·"], [`loss ${s.loss}%`, s.loss > 0]]
+              : [[ms(s.avg), slowAvg && s.avg > SLOW], [`(max ${ms(s.max)})`, (s.max ?? 0) > SLOW], ["·"], [`loss ${s.loss}%`, s.loss > 0]];
+        const part = ([text, bad]) =>
+          div()
+            .flex_none()
+            .when(Boolean(bad), (e) => e.font_weight(700))
+            .child(text);
+        return h_flex()
+          .id(id)
           .gap(u(4))
           .items_center()
-          .text_color(bad ? C.warn : C.text)
-          .child(div().w(u(8)).h(u(8)).flex_none().bg(color))
-          .child(
-            div()
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .child(
-                !s
-                  ? `${name} ${addr}  no data`
-                  : s.blocked
-                    ? `${name} ${addr}  no access`
-                    : s.avg == null
-                      ? `${name} ${addr}  no reply · loss ${s.loss}%`
-                      : `${name} ${addr}  ${ms(s.avg)} (max ${ms(s.max)}) · loss ${s.loss}%`,
-              ),
-          );
-      const badOf = (s) => !s || s.loss > 0 || (s.max ?? 0) > SLOW;
-      const [dx, dxBad] = diagnose(d);
+          .overflow_hidden()
+          .tooltip(`${name} ${addr}  ${parts.map(([text]) => text).join(" ")}`)
+          .child(mark)
+          .child(part([name]))
+          .child(part([addr]))
+          .children(parts.map(part));
+      };
       const grid = max / (max <= 50 ? 10 : max <= 200 ? 50 : max / 4);
       const net = v_flex()
         .gap(u(2))
@@ -597,7 +623,7 @@ export default class SpaceDesk extends View {
               ])
                 .flex_1()
                 .min_w(0)
-                .text_color(C.gray),
+                .text_color(C.dim),
             )
             .child(
               button(u, "sys-net", this.net ? "Turn off" : "Turn on", (_, c) => this.setNet(!this.net, c), {
@@ -612,10 +638,11 @@ export default class SpaceDesk extends View {
       if (!this.net) net.child(note("Probes are off: no ping or DNS query is sent."));
       else if (d.inet) {
         net
-          .child(line(t1, "Router", d.gateway ?? "--", d.router, !blocked && badOf(d.router)))
-          .child(line(t2, "Internet", "1.1.1.1", d.inet, badOf(d.inet)))
-          .child(line(t3, "DNS", d.dnsServer ?? "--", d.dns, !d.dns || d.dns.loss > 0 || (d.dns.avg ?? 0) > SLOW))
-          .child(note(dx, dxBad));
+          .child(line("sys-net-router", 0, "Router", d.gateway ?? "--", d.router))
+          .child(line("sys-net-inet", 1, "Internet", "1.1.1.1", d.inet))
+          .child(line("sys-net-dns", 2, "DNS", d.dnsServer ?? "--", d.dns, true));
+        // Where the problem is: said once, in the header line. Here only when there is none.
+        if (!dxBad) net.child(note(dx));
         if (blocked) net.child(note("Router ping needs Local Network access for Herdr (System Settings > Privacy & Security)."));
       }
       boxes.child(section("Network latency", lv.net[0], lv.net[1].join(" · ") || (this.net ? "every minute" : "off"), net));
@@ -646,8 +673,13 @@ export default class SpaceDesk extends View {
         ),
       );
     } else boxes.child(group(u, div().child(this.error || "Reading...")));
-    // The header line: what is wrong now, worst first, or that all is well.
+    // The header line: what is wrong now, worst first, or that all is well. For the network it says where the
+    // problem likely is (diagnose) rather than "Loss". It is cut short in a narrow panel: its tooltip has it all.
     const worst = Math.max(0, ...problems.map(([, l]) => l[0]));
+    const said = problems
+      .sort((a, b) => b[1][0] - a[1][0])
+      .map(([n, l]) => `${n}: ${n === "Network" && dxBad ? dx : l[1].join(", ")}`)
+      .join("  ·  ");
     const summary = !d?.ramTotal
       ? null
       : h_flex()
@@ -655,21 +687,16 @@ export default class SpaceDesk extends View {
           .items_center()
           .px(u(4))
           .py(u(2))
-          .when(worst > 0, (e) => e.bg(worst > 1 ? C.warn : C.mid).text_color(C.white))
-          .when(!worst, (e) => e.text_color(C.gray))
+          .when(worst > 0, flag(worst))
+          .when(!worst, (e) => e.text_color(C.dim))
           .child(
             div()
+              .id("sys-summary")
               .flex_1()
               .min_w(0)
               .truncate()
-              .child(
-                worst
-                  ? `${worst > 1 ? "⚠" : "!"} ${problems
-                      .sort((a, b) => b[1][0] - a[1][0])
-                      .map(([n, l]) => `${n}: ${l[1].join(", ")}`)
-                      .join("  ·  ")}`
-                  : "✓ All normal",
-              ),
+              .when(worst > 0, (e) => e.tooltip(said))
+              .child(worst ? `${worst > 1 ? "⚠" : "!"} ${said}` : "✓ All normal"),
           );
     // Header: the machine and a standard 75 x 23 button; the details sit in the status bar, as in a Win98 window.
     const body = v_flex()
@@ -688,8 +715,10 @@ export default class SpaceDesk extends View {
               .min_w(0)
               .child(
                 div()
+                  .id("sys-chip")
                   .truncate()
                   .font_weight(700)
+                  .tooltip(d?.chip || d?.model || "This Mac")
                   .child(d?.chip || d?.model || "This Mac"),
               )
               .child(
@@ -702,7 +731,7 @@ export default class SpaceDesk extends View {
       )
       .when(Boolean(summary), (el) => el.child(summary))
       .child(div().id("sys-rows").flex_1().min_h(0).overflow_y_scrollbar().child(boxes))
-      .when(Boolean(this.error && d), (el) => el.child(div().text_color(C.warn).truncate().child(this.error)))
+      .when(Boolean(this.error && d), (el) => el.child(div().id("sys-error").text_color(C.warnText).truncate().tooltip(this.error).child(this.error)))
       .child(
         statusBar(u, [
           d?.diskFree != null ? `${GB(d.diskFree)} GB free on ${d.vol ?? "Macintosh HD"}` : "",

@@ -105,11 +105,25 @@ function chain() {
 }
 
 // A class used only through its static builders (PathBuilder.stroke(), Input.new(), TextView.markdown()): each
-// gives an element. Strings passed in (a markdown text) become its text, so a test can read them.
+// gives an element. Strings passed in (a markdown text) become its text, so a test can read them; attrs.builder
+// and attrs.args say which builder made it (Background.pattern_slash("#000080", 1, 4)).
 const builders = () => new Proxy(function () {}, {
-  get: (_t, prop) => (prop === "then" ? undefined : (...args) => args.filter((a) => typeof a === "string").reduce((el, a) => el.child(a), chain())),
+  get: (_t, prop) => (prop === "then" ? undefined : (...args) => {
+    const el = args.filter((a) => typeof a === "string").reduce((e, a) => e.child(a), chain());
+    el.attrs.builder = prop;
+    el.attrs.args = args;
+    return el;
+  }),
   apply: () => chain(),
 });
+
+// window.paint_path(path, color): an element whose attrs.paint says what was painted: the color (a string, or a
+// Background's element) and the path's dash pattern (null for a solid stroke or a fill).
+function painted(path, color) {
+  const el = chain();
+  el.attrs.paint = { color, dash: path?.attrs?.dash_array ?? null };
+  return el;
+}
 
 // InputState / TextareaState / ScrollHandle: new() gives a state that keeps its value and its listeners (a test
 // fires one with state.emit("change")); every other method does nothing.
@@ -246,7 +260,7 @@ export class Host {
     Date.now = () => this.now;
     globalThis.localStorage = this.storage;
     // gpui's window: what the mods paint paths on and ask the size of.
-    globalThis.window = { paint_path: () => chain(), viewport_size: () => ({ width: 1440, height: 900 }) };
+    globalThis.window = { paint_path: painted, viewport_size: () => ({ width: 1440, height: 900 }) };
     globalThis.setTimeout = (fn, ms = 0, ...args) => {
       const id = ++this.seq;
       this.timeouts.set(id, { id, ms, elapsed: 0, fn: () => fn(...args) });

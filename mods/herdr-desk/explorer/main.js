@@ -500,7 +500,7 @@ export default class Explorer extends View {
             ).flex_none(),
           ),
       )
-      .when(Boolean(s.addrNote), (el) => el.child(div().text_color(C.warn).truncate().child(s.addrNote)))
+      .when(Boolean(s.addrNote), (el) => el.child(div().text_color(C.warnText).truncate().child(s.addrNote)))
       .child(nav)
       .child(group(u, v_flex().gap(u(5)).child(find).child(modes), { pad: [6, 6] }))
       .child(
@@ -536,7 +536,7 @@ export default class Explorer extends View {
         .max_h(u(280))
         .overflow_y_scroll()
         .py(u(1))
-        .children(rows.length ? rows : [div().px(u(6)).h(u(18)).text_color(C.gray).child("No folders")]);
+        .children(rows.length ? rows : [div().px(u(6)).h(u(18)).text_color(C.dim).child("No folders")]);
       body.child(
         div()
           .absolute()

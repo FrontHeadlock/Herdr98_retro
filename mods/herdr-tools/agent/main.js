@@ -188,7 +188,7 @@ export default class NewAgent extends View {
     };
     const box = (on, off) => bevel(u, "field", div().w(u(9)).h(u(9)).flex().items_center().justify_center().when(Boolean(on), (e) => e.child(tick(u))), { pad: [1, 1], bg: off ? C.face : C.white }).flex_none();
     const check = (id, on, text, onClick, off = false) => {
-      let c = h_flex().id(id).flex_none().h(u(17)).gap(u(5)).items_center().child(box(on, off)).child(div().when(off, (e) => e.text_color(C.gray)).child(text))
+      let c = h_flex().id(id).flex_none().h(u(17)).gap(u(5)).items_center().child(box(on, off)).child(div().when(off, (e) => e.text_color(C.disabled)).child(text))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
       if (!off) c = c.on_click((_e, cx) => { onClick(); this.error = ""; cx.notify(); });
       return c;
@@ -197,8 +197,8 @@ export default class NewAgent extends View {
     // Agents: the installed ones, most picked first; any number of them.
     const picked = this.agents();
     const agents = h_flex().flex_1().min_w(0).flex_wrap().gap_x(u(12)).gap_y(u(1));
-    if (this.kinds === null) agents.child(div().pt(u(2)).text_color(C.gray).child("Looking for installed agents..."));
-    else if (!this.kinds.length) agents.child(div().pt(u(2)).text_color(C.warn).child(`No agent is installed${this.on ? ` on ${this.on}` : ""}.`));
+    if (this.kinds === null) agents.child(div().pt(u(2)).text_color(C.dim).child("Looking for installed agents..."));
+    else if (!this.kinds.length) agents.child(div().pt(u(2)).text_color(C.warnText).child(`No agent is installed${this.on ? ` on ${this.on}` : ""}.`));
     else this.kinds.forEach((a) => agents.child(check(`na-kind-${a.key}`, this.picked.has(a.key), a.name, () => { if (this.picked.has(a.key)) this.picked.delete(a.key); else this.picked.add(a.key); })));
     const limits = usageLines(this.report, picked);
 
@@ -211,7 +211,7 @@ export default class NewAgent extends View {
         .when(sel, (e) => e.bg(C.navy).text_color(C.white))
         .child(win98Icon(u, "folder", 16).flex_none())
         .child(div().flex_none().child(f.label))
-        .child(div().flex_1().min_w(0).truncate().text_color(sel ? C.white : C.gray).child(tilde(f.path, h)))
+        .child(div().flex_1().min_w(0).truncate().text_color(sel ? C.white : C.dim).child(tilde(f.path, h)))
         .on_mouse_down("left", (_e, c) => c.stop_propagation())
         .on_click((_e, c) => { this.folder.set_value(tilde(f.path, h)); this.error = ""; c.notify(); }));
     });
@@ -225,16 +225,16 @@ export default class NewAgent extends View {
       .child(h_flex().gap(u(8)).items_center()
         .child(check("na-tree", this.tree && canTree, canTree ? `${several ? "A new worktree for each" : "In a new worktree"} of ${this.repo.name}` : "In a new worktree", () => { this.tree = !this.tree; if (this.tree && this.place === "tab") this.place = "space"; }, !canTree))
         .when(this.tree && canTree, (e) => e.child(input(this.branch))))
-      .when(!canTree && Boolean(why), (e) => e.child(div().text_color(C.gray).child(why)))
+      .when(!canTree && Boolean(why), (e) => e.child(div().text_color(C.dim).child(why)))
       // One line for each worktree: its branch and where its folder will be.
       .when(Boolean(trees), (e) => {
         const made = picked.map((a) => trees[a.key]).filter((t) => t?.path);
-        if (!made.length) return e.child(div().text_color(C.gray).child(`A new branch from this folder's HEAD${several ? ", one for each agent: the agent's name is added to it" : ""}. A branch that exists is checked out as it is.`));
+        if (!made.length) return e.child(div().text_color(C.dim).child(`A new branch from this folder's HEAD${several ? ", one for each agent: the agent's name is added to it" : ""}. A branch that exists is checked out as it is.`));
         return e.children(made.map((t, i) => h_flex().id(`na-tree-${i}`).gap(u(5)).tooltip(t.path)
           .child(div().flex_none().child(t.branch))
-          .child(div().flex_1().min_w(0).truncate().text_color(C.gray).child(`in ${tilde(t.path, h)}`))));
+          .child(div().flex_1().min_w(0).truncate().text_color(C.dim).child(`in ${tilde(t.path, h)}`))));
       })
-      .when(several && !(this.tree && canTree) && Boolean(this.repo), (e) => e.child(div().text_color(C.warn).child("They will change the same files in one folder. Give each a worktree to keep their work apart.")));
+      .when(several && !(this.tree && canTree) && Boolean(this.repo), (e) => e.child(div().text_color(C.warnText).child("They will change the same files in one folder. Give each a worktree to keep their work apart.")));
 
     const place = v_flex().flex_1().min_w(0).gap(u(2));
     const spaceName = this.space ? (this.space.name === "~" ? "Home" : this.space.name || `this ${w.space}`) : "";
@@ -251,9 +251,9 @@ export default class NewAgent extends View {
       .child(h_flex().flex_none().gap(u(10)).items_center()
         .child(win98Icon(u, "dos", 32))
         .child(v_flex().flex_1().min_w(0).gap(u(2)).child(div().font_weight(700).child(several ? `Start ${picked.length} new agents` : "Start a new agent"))
-          .child(div().text_color(C.gray).child(`${several ? "Each runs" : "It runs"} in a terminal of its own${this.on ? ` on ${this.on}` : ""}; the message is the first thing ${several ? "each" : "it"} is told.`))))
+          .child(div().text_color(C.dim).child(`${several ? "Each runs" : "It runs"} in a terminal of its own${this.on ? ` on ${this.on}` : ""}; the message is the first thing ${several ? "each" : "it"} is told.`))))
       .child(row("Agent", v_flex().flex_1().min_w(0).gap(u(2)).child(agents)
-        .children(limits.map((l) => div().flex_none().text_color(l.warn ? C.warn : C.gray).child(l.text)))))
+        .children(limits.map((l) => div().flex_none().text_color(l.warn ? C.warnText : C.dim).child(l.text)))))
       .child(row(w.path, v_flex().flex_1().min_w(0).gap(u(3))
         .child(input(this.folder))
         .when(this.list.length > 0, (e) => e.child(field(u, picks, { pad: [1, 1] }).flex_none().h(u(Math.min(4, this.list.length) * 16 + 4))))))
@@ -261,8 +261,8 @@ export default class NewAgent extends View {
       .child(row("Message", field(u, Textarea.new(this.task).size_full().font_family(font()).text_size(u(11)).line_height(`${u(14)}px`).text_color(C.text).bg(C.white), { pad: 3 }).flex_1().min_w(0).h(u(84))))
       .child(row("Open as", place))
       .child(row("", check("na-bg", this.background, `Start in the background: stay on the ${w.tab} I am looking at`, () => { this.background = !this.background; })))
-      .when(Boolean(this.error), (e) => e.child(div().flex_none().text_color(C.warn).child(this.error)))
-      .child(div().flex_none().text_color(C.gray).child(foot))
+      .when(Boolean(this.error), (e) => e.child(div().flex_none().text_color(C.warnText).child(this.error)))
+      .child(div().flex_none().text_color(C.dim).child(foot))
       .child(h_flex().flex_none().gap(u(6)).items_center().justify_end()
         .child(button(u, "na-ok", "Start", (_e, c) => this.start(c), { w: 76, h: 23, bold: true, disabled: !ready || this.busy }).flex_none())
         .child(button(u, "na-cancel", "Cancel", () => this.close(), { w: 76, h: 23, disabled: this.busy }).flex_none()));
