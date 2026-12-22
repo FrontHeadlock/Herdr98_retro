@@ -20,7 +20,7 @@ const names = (list) => [...new Set(list)].sort();
 // The originals of what mods/ holds copies of, and the release each copy was taken from.
 const ORIGINALS = {
   "herdr-app": { repo: "herdrdev/herdr-app", folders: ["api", "defaults", "docs"], taken: "0.1.21" },
-  skillshare: { repo: "runkids/skillshare", folders: ["herdr"], taken: /VERSION = "([^"]+)"/.exec(read(root, "mods/herdr-tools/skills/version.js"))[1] },
+  skillshare: { repo: "runkids/skillshare", folders: ["herdr"], taken: "0.38.7" },
   "herdr-agent-usage": { repo: "senna-lang/herdr-agent-usage", folders: [], taken: "0.5.33" },
 };
 

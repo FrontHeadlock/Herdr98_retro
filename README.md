@@ -188,7 +188,7 @@ Herdr's mods run with your permissions, outside any sandbox. This is everything 
 
 The rest happens on a click: `git` staging and fetch at once, and commit, pull, push, worktree and branch changes after a dialog that shows what will happen; `python3` for folders in the Explorer, on the space's own machine; `sh` and `test` to check a path you typed; `open` for links; `mkdir` for Notepad's folder; and whatever you type into Start > Run.
 
-The layout itself talks to no other server. The Skillshare panel's own check for a new release is switched off.
+The layout itself talks to no other server. The Skillshare panel's own check for a new release, and the update it offered, are left out.
 
 ### What it stores
 
