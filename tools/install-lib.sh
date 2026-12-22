@@ -33,8 +33,10 @@ find_home() {
 no_links() {
   for t in $FILES $MODS; do
     [ ! -L "$APP/$t" ] || stop "$APP/$t is a symbolic link. Nothing was changed: remove the link first, or keep using what it points to."
+    # shellcheck disable=SC3013 # -ef, the same file: macOS's sh and dash have it
+    [ ! "$APP/$t" -ef "$ROOT/$t" ] || stop "a folder above $APP/$t is a link into this repository. Nothing was changed: remove the link first."
   done
-  links=$(for m in $MODS; do [ ! -d "$APP/$m" ] || find "$APP/$m" -type l; done)
+  links=$(for m in $MODS; do [ ! -d "$APP/$m" ] || find "$APP/$m" -type l ! -path '*/usage/local.json'; done) # that one is the person's
   [ -z "$links" ] || stop "there are symbolic links in the installed mods. Nothing was changed: $links"
 }
 

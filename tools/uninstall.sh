@@ -62,7 +62,7 @@ ask "Remove them?" || stop "nothing was changed (--yes goes on without asking)"
 while IFS= read -r f; do backup mv "$f"; done < "$WORK/edited"
 if [ "$KEYS" = 1 ]; then
   backup cp keys.json
-  "$PY" -I "$ROOT/tools/keys.py" remove "$APP/keys.json" "$ROOT/keys.json" --write >/dev/null || stop "keys.json could not be written; its copy is in $BACKUP"
+  said=$("$PY" -I "$ROOT/tools/keys.py" remove "$APP/keys.json" "$ROOT/keys.json" --write) || say "$said. Take out the section \"layout:$NAME\" by hand."
 fi
 while IFS= read -r f; do rm -f -- "${APP:?}/${f:?}"; done < "$WORK/same"
 while IFS= read -r f; do rm -f -- "${APP:?}/fonts/${f:?}"; done < "$WORK/fonts"
@@ -77,4 +77,4 @@ done
 say "Left alone, yours to delete:"
 say "  notes            ~/Desktop/docs/Notepad"
 say "  usage history    ~/.config/agent-usage/history.json (usagebar's folder)"
-say "  settings         the win98.*, desk98.* and desk-git.* keys in $APP/shared.json"
+say "  settings         $APP/data/herdr-desk and herdr-tools, and in $APP/shared.json the keys win98.*, desk98.*, desk-git.* and skillshare.*"

@@ -38,9 +38,9 @@ others=$(other_layouts)
 WORK=$(mktemp -d) || exit 1
 trap 'rm -rf -- "${WORK:?}"' EXIT
 trap 'exit 1' HUP INT TERM
-# This repository's files, without the tests and what is written on each machine.
+# This repository's files, without the tests and what is written on each machine (two of them by herdr-app check).
 (cd "$ROOT" && for f in $FILES; do printf '%s\n' "$f"; done &&
-  for m in $MODS; do find "$m" -type f ! -name .DS_Store ! -name '*.test.*' ! -path mods/herdr-tools/usage/local.json || exit 1; done) > "$WORK/found" || exit 1
+  for m in $MODS; do find "$m" -type f ! -name .DS_Store ! -name gpui-kit.d.ts ! -name jsconfig.json ! -name '*.test.*' ! -path mods/herdr-tools/usage/local.json || exit 1; done) > "$WORK/found" || exit 1
 LC_ALL=C sort "$WORK/found" > "$WORK/ours"
 for l in new changed edited gone record; do : > "$WORK/$l"; done
 while IFS= read -r f; do
@@ -87,21 +87,22 @@ if [ -s "$WORK/new" ] || [ -s "$WORK/changed" ] || [ -s "$WORK/gone" ] || [ "$KE
 if [ "$WRITE" = 1 ] || [ "$BUILD" = 1 ]; then ask "Go on?" || stop "nothing was changed (--yes goes on without asking)"; fi
 
 # ---- doing it: first what is replaced goes to the backup, then the copies
+while IFS= read -r f; do backup cp "$f"; done < "$WORK/changed"
+[ "$KEYS" = 0 ] || backup cp keys.json
+while IFS= read -r f; do backup mv "$f"; rmdir "$(dirname "$APP/$f")" 2>/dev/null; done < "$WORK/gone"
+# Before the copies, so that uninstall.sh can take out an install that stopped half way.
+cp "$WORK/record" "$RECORD" || exit 1
 if [ "$WRITE" = 1 ]; then
-  while IFS= read -r f; do backup cp "$f"; done < "$WORK/changed"
-  [ "$KEYS" = 0 ] || backup cp keys.json
-  while IFS= read -r f; do backup mv "$f"; rmdir "$(dirname "$APP/$f")" 2>/dev/null; done < "$WORK/gone"
   cat "$WORK/new" "$WORK/changed" > "$WORK/copy"
   while IFS= read -r f; do
     if ! mkdir -p "$APP/$(dirname "$f")" || ! cp "$ROOT/$f" "$APP/$f"; then stop "$f could not be copied. What was replaced is in $BACKUP"; fi
   done < "$WORK/copy"
   if [ "$KEYS" = 1 ]; then
-    "$PY" -I "$ROOT/tools/keys.py" add "$APP/keys.json" "$ROOT/keys.json" --write >/dev/null || stop "keys.json could not be written. What was replaced is in $BACKUP"
+    said=$("$PY" -I "$ROOT/tools/keys.py" add "$APP/keys.json" "$ROOT/keys.json" --write) || say "$said. Add the section \"layout:$NAME\" of $ROOT/keys.json by hand."
   fi
   say "Installed."
   [ ! -d "$BACKUP" ] || say "What was replaced is in $BACKUP"
 else say "The files were already installed."; fi
-cp "$WORK/record" "$RECORD" || exit 1
 
 if [ "$BUILD" = 1 ]; then
   (cd "$ROOT" && HERDR_APP_HOME="$APP" uv run --with fonttools python tools/build-fonts.py --out "$APP/fonts") ||

@@ -53,10 +53,14 @@ def write(path, text):
     # Through a link to the file it points to, whole or not at all.
     path = os.path.realpath(path)
     fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".keys-")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(temp, os.stat(path).st_mode & 0o777)
-    os.replace(temp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(temp, os.stat(path).st_mode & 0o777)
+        os.replace(temp, path)
+    except BaseException:
+        os.unlink(temp)
+        raise
 
 
 def main(argv):
@@ -82,6 +86,7 @@ def main(argv):
         if kept:
             said += f" (yours stay: {', '.join(kept)})"
         if new:
+            said += "; the file is laid out anew"
             out = dump({**data, SECTION: {**theirs, **new}})
     elif theirs is None:
         said = "keys.json: the section is not there"
@@ -90,9 +95,13 @@ def main(argv):
     else:
         said = f"keys.json: take out the section {SECTION}"
         out = take_out(text) or dump({k: v for k, v in data.items() if k != SECTION})
-    print(said)
     if out is not None and "--write" in argv:
-        write(path, out)
+        try:
+            write(path, out)
+        except (OSError, ValueError) as e:  # ValueError: half a character ("\ud83d") is JSON, but no text to write
+            print(f"keys.json could not be written ({e}): left as it is")
+            return 1
+    print(said)
     return 0
 
 

@@ -34,6 +34,7 @@ beforeEach(() => {
   put(repo, "mods/herdr-desk/main.js", "desk 1"); put(repo, "mods/herdr-desk/base/kit.js", "kit 1"); put(repo, "mods/herdr-desk/old/part.js", "old part");
   put(repo, "mods/herdr-tools/main.js", "tools 1"); put(repo, "mods/herdr-tools/usage/main.js", "usage 1");
   put(repo, "mods/herdr-tools/usage/local.json", "the developer's own"); put(repo, "mods/herdr-desk/.DS_Store", "x");
+  put(repo, "mods/herdr-desk/gpui-kit.d.ts", "Herdr's"); put(repo, "mods/herdr-desk/jsconfig.json", "Herdr's"); // left by herdr-app check
   put(repo, "mods/herdr-desk/render.test.js", "a test"); put(repo, "mods/herdr-tools/usage/model.test.mjs", "a test");
   put(repo, "keys.json", JSON.stringify(OURS, null, 2));
   put(app, "keys.json", KEYS); put(app, "layouts/main.json", "{}"); put(app, "mods/files/main.js", "Herdr's own"); put(app, "settings.json", "{}");
@@ -60,7 +61,7 @@ test("a first install copies the layout, the theme and the mods, adds the keys, 
   assert.equal(get(app, "layouts/Herdr98_retro.json"), '{ "v": 1 }');
   assert.ok(has(app, "themes/Herdr98_retro.json") && has(app, "fonts/Herdr98VGA-Regular.ttf"));
   assert.ok(!has(app, "mods/herdr-tools/usage/local.json"), "a file written on each machine was copied from the clone");
-  assert.ok(!has(app, "mods/herdr-desk/.DS_Store"));
+  for (const f of [".DS_Store", "gpui-kit.d.ts", "jsconfig.json"]) assert.ok(!has(app, `mods/herdr-desk/${f}`), f);
   assert.deepEqual(files(app).filter((f) => f.includes(".test.")), [], "Herdr has no use for the tests");
   // The person's part of keys.json is as it was typed.
   assert.ok(get(app, "keys.json").startsWith(KEYS.trimEnd().slice(0, -1).trimEnd()), get(app, "keys.json"));
@@ -118,7 +119,7 @@ test("over a copy made by hand: files it does not know stay, different ones are 
 test("keys.json: a key the person changed stays theirs, a missing one is added", () => {
   put(app, "keys.json", JSON.stringify({ global: {}, [SECTION]: { "cmd-b": "pane.zoom" } }));
   const r = install();
-  assert.match(r.out, /add cmd-alt-b .*yours stay: cmd-b = pane\.zoom/);
+  assert.match(r.out, /add cmd-alt-b .*yours stay: cmd-b = pane\.zoom.*laid out anew/);
   assert.deepEqual(JSON.parse(get(app, "keys.json"))[SECTION], { "cmd-b": "pane.zoom", "cmd-alt-b": "layout.toggle:space-tools" });
   assert.ok(backups().includes("keys.json"));
 });
@@ -135,6 +136,33 @@ test("keys.json that is not there or not JSON is left alone, and the rest is ins
   assert.ok(!has(app, "keys.json"), "a keys.json with this section alone would hide Herdr's own shortcuts");
 });
 
+test("a keys.json that cannot be written is said, and does not stop the rest", () => {
+  const broken = '{ "global": { "cmd-t": "\\ud83d" }, "layout:Herdr98_retro": {} }'; // half a character: JSON, but no text
+  put(app, "keys.json", broken);
+  let r = install();
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /could not be written .*by hand/);
+  assert.deepEqual([get(app, "keys.json"), readdirSync(app).filter((f) => f.startsWith(".keys-"))], [broken, []]);
+  assert.ok(has(app, "fonts/Herdr98VGA-Regular.ttf"), "the steps after it are done, too");
+  put(app, "keys.json", JSON.stringify(OURS));
+  program("python3", 'case "$*" in *--write) echo "no room"; exit 1 ;; esac\nPATH=${PATH#*:} exec python3 "$@"');
+  r = uninstall();
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /no room.*by hand/);
+  assert.ok(!has(app, "mods/herdr-desk/main.js") && has(app, "keys.json"));
+});
+
+test("an install that stops half way can be taken out again", () => {
+  put(app, "mods/herdr-tools/usage", "a file where a folder has to be");
+  const was = everything(app);
+  assert.equal(install().code, 1);
+  assert.ok(has(app, "mods/herdr-desk/main.js"));
+  const r = uninstall();
+  assert.equal(r.code, 0, r.out);
+  rmSync(join(app, "backups"), { recursive: true });
+  assert.deepEqual(everything(app), was);
+});
+
 test("links are not followed: a linked mod, a linked file inside one, and a home inside the clone stop it", () => {
   symlinkSync(join(repo, "mods/herdr-desk"), join(app, "mods/herdr-desk"));
   const was = everything(repo);
@@ -145,8 +173,20 @@ test("links are not followed: a linked mod, a linked file inside one, and a home
   rmSync(join(app, "mods/herdr-desk/main.js")); symlinkSync(join(repo, "mods/herdr-desk/main.js"), join(app, "mods/herdr-desk/main.js"));
   assert.equal(install().code, 1);
   assert.deepEqual(everything(repo), was);
+  rmSync(join(app, "mods"), { recursive: true }); symlinkSync(join(repo, "mods"), join(app, "mods"));
+  for (const run of [install, uninstall]) { const r = run(); assert.equal(r.code, 1, r.out); assert.match(r.out, /this repository/); }
+  assert.deepEqual(everything(repo), was);
   mkdirSync(join(repo, "home"));
   assert.match(install(["--yes"], { env: { HERDR_APP_HOME: join(repo, "home") } }).out, /inside this repository/);
+});
+
+test("links of the person's own work: a mods folder and a local.json kept elsewhere", () => {
+  cpSync(join(app, "mods"), join(dir, "dotfiles/mods"), { recursive: true }); rmSync(join(app, "mods"), { recursive: true });
+  symlinkSync(join(dir, "dotfiles/mods"), join(app, "mods"));
+  put(dir, "dotfiles/local.json", "{}"); mkdirSync(join(app, "mods/herdr-tools/usage"), { recursive: true });
+  symlinkSync(join(dir, "dotfiles/local.json"), join(app, "mods/herdr-tools/usage/local.json"));
+  for (const run of [install, install, uninstall]) { const r = run(); assert.equal(r.code, 0, r.out); }
+  assert.deepEqual(files(join(dir, "dotfiles")), ["local.json", "mods/files/main.js", "mods/herdr-tools/usage/local.json"]);
 });
 
 test("no Herdr home, and an option it does not know, stop it", () => {
@@ -201,7 +241,7 @@ test("uninstall leaves Herdr's home as it was before the install", () => {
   for (const f of Object.keys(now)) if (f.startsWith("backups/")) delete now[f];
   assert.deepEqual(now, was, "keys.json reads as it was typed, too");
   assert.ok(!has(app, "mods/herdr-desk") && !has(app, "mods/herdr-tools"));
-  assert.match(r.out, /history\.json/);
+  for (const left of [/history\.json/, /skillshare\.\*/, /data\/herdr-desk/]) assert.match(r.out, left);
 });
 
 test("uninstall keeps what the person changed or added", () => {

@@ -197,7 +197,7 @@ The layout itself talks to no other server. The Skillshare panel's own check for
 | Notes saved in Notepad | `~/Desktop/docs/Notepad`, or where you saved them |
 | What you are typing in Notepad, saved or not, as plain text | `desk98.recovery` in `~/.config/herdr-app/shared.json`. Other mods can read it: keep passwords out |
 | Usage history, 30 days | `~/.config/agent-usage/history.json` |
-| Settings | the `win98.*`, `desk98.*` and `desk-git.*` keys of `shared.json`, and the two mods' `localStorage` |
+| Settings | `herdr-desk` and `herdr-tools` in `~/.config/herdr-app/data/`, and the keys `win98.*`, `desk98.*`, `desk-git.*` and `skillshare.*` of `shared.json` |
 
 ### `usage/local.json`
 
