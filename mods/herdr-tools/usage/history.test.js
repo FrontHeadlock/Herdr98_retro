@@ -3,7 +3,7 @@
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { Host, loadDefault, flush, jsonResult, layoutWith, LOCAL_JSON, VISIBLE_MS } from "../../../tools/test-support/host-harness.js";
+import { Host, loadDefault, flush, jsonResult, layoutWith, texts, LOCAL_JSON, VISIBLE_MS } from "../../../tools/test-support/host-harness.js";
 
 const usageMain = fileURLToPath(new URL("./main.js", import.meta.url));
 const host = new Host();
@@ -69,4 +69,32 @@ test("a file another copy wrote in between is read again, not overwritten", asyn
   host.files.set(FILE, theirs);
   await run(6 * 60 * 1000);
   assert.ok(JSON.parse(host.files.get(FILE)).series["x|y|7d"], "the other copy's series is gone");
+});
+
+test("two scopes of one account with the same periods get a series each, and a graph button each", async () => {
+  const meter = (id, label, durationTag, displayPercent) => ({ scope: { id, label }, tag: `${label} ${durationTag}`, durationTag, displayPercent, band: "high", barFill: displayPercent / 100, resetIn: "1h" });
+  const windows = [meter("a", "North", "5h", 81), meter("a", "North", "7d", 83), meter("b", "South", "5h", 62), meter("b", "South", "7d", 64)];
+  host.autoResolve = jsonResult({ ...REPORT, providers: [{ ...REPORT.providers[0], windows }] });
+  const view = await start();
+  const series = JSON.parse(saves()[0].text).series;
+  assert.deepEqual(Object.keys(series).sort(), ["codex|Codex|North 5h", "codex|Codex|North 7d", "codex|Codex|South 5h", "codex|Codex|South 7d"]);
+  assert.deepEqual(Object.values(series).map((points) => points.length), [1, 1, 1, 1], "one sample each, not two readings in one series");
+  assert.equal(series["codex|Codex|South 5h"][0][1], 62);
+  const words = texts(view.render(host.cx));
+  assert.ok(words.includes("North 5h window, % used"), words.join(" | "));
+  for (const tag of ["North 5h", "North 7d", "South 5h", "South 7d"]) assert.ok(words.includes(tag), `no graph button ${tag}`);
+});
+
+test("an account whose windows have no scope keeps the series names it had", async () => {
+  await start();
+  assert.deepEqual(Object.keys(JSON.parse(saves()[0].text).series), ["codex|Codex|5h"]);
+});
+
+test("the history of a folder set in local.json is read before the first sample is added to it", async () => {
+  // The folder comes from local.json, which is read after init starts: the history must not be read from the
+  // default folder first, or the first save meets a file it did not expect and the sample is dropped.
+  host.files.set(FILE, JSON.stringify({ version: 1, at: 0, series: { "codex|Codex|5h": [[host.now - 6 * 3600 * 1000, 80]] } }));
+  await start();
+  assert.equal(saves().length, 1, host.debug());
+  assert.deepEqual(JSON.parse(saves()[0].text).series["codex|Codex|5h"].map(([, v]) => v), [80, 50]);
 });

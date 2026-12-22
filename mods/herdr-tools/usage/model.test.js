@@ -263,6 +263,15 @@ test("noDataText says where the data will appear", () => {
 test("metaText covers stale, fresh and window-less entries", () => {
   const now = 10_000_000_000;
   assert.equal(metaText(row({ status: "stale", staleMinutes: 42, source: "codex rollout" }), now, HOME), "stale ~42m ago · codex rollout");
+  // Herdr98_retro: past an hour, hours and days rather than a count of minutes.
+  const stale = (staleMinutes) => metaText(row({ status: "stale", staleMinutes, source: "codex rollout" }), now, HOME).split(" · ")[0];
+  assert.equal(stale(59), "stale ~59m ago");
+  assert.equal(stale(60), "stale ~1h ago");
+  assert.equal(stale(135), "stale ~2h 15m ago");
+  assert.equal(stale(1440), "stale ~1d ago");
+  assert.equal(stale(3320), "stale ~2d 7h ago");
+  assert.equal(stale(0), "stale ~0m ago");
+  assert.equal(stale(undefined), "stale");
   assert.equal(metaText(row({ windows: [{}], fetchedAtMs: now - 120_000 }), now, HOME), "claude statusLine cache · updated 2m ago");
   assert.equal(metaText(row({ source: "none" }), now, HOME), "no source");
 });

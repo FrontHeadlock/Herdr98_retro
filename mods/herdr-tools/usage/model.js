@@ -263,11 +263,20 @@ export function noDataText(p, homeDir) {
   return p.home ? `No usage yet · updates when ${agent} runs in ${tilde(p.home, homeDir)}` : "No usage yet";
 }
 
+// How long a reading has been stale: minutes up to an hour, then hours and days ("2d 7h"), which read at a
+// glance where "3320m" does not. No number from usagebar: just "stale".
+export function staleText(minutes) {
+  if (!Number.isFinite(minutes) || minutes < 0) return "stale";
+  const m = Math.floor(minutes), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), rest = m % 60;
+  const span = d ? (h ? `${d}d ${h}h` : `${d}d`) : h ? (rest ? `${h}h ${rest}m` : `${h}h`) : `${m}m`;
+  return `stale ~${span} ago`;
+}
+
 // The source / freshness line under an account.
 export function metaText(p, now, homeDir) {
   const stale = p.status === "stale";
   const parts = stale
-    ? [`stale ~${p.staleMinutes}m ago`, sourceText(p.source, homeDir)]
+    ? [staleText(p.staleMinutes), sourceText(p.source, homeDir)]
     : p.windows.length ? [sourceText(p.source, homeDir), `updated ${ago(p.fetchedAtMs, now)}`] : [sourceText(p.source, homeDir)];
   return parts.join(" · ");
 }

@@ -488,13 +488,13 @@ test("Full nests quota periods once per scope; Compact keeps each complete tag",
   const providers = [{ providerId: "zeta", family: "zeta", label: "Zeta", status: "ok", source: "local", fetchedAtMs: 0, windows }];
   const full = await renderReport({ providers });
   // Herdr98_retro: one decimal in what is left, the Trend range ("7d") above the cards, and under the account its
-  // trend graph: the title and one button per quota row.
+  // trend graph: the title and one button per quota row, each by its window's whole name.
   assert.deepEqual(nodesMatching(full, /^(North|South|5h|7d|Solo|Unknown|Old|8[1-8]\.0%|⚠ empty)/), [
     "7d",
     "North", "5h", "81.0% left", "7d", "83.0% left", "⚠ empty in ~31m",
     "South", "7d", "82.0% left", "5h", "84.0% left", "Solo 24h", "85.0% left", "Unknown", "86.0% left", "Old 7d", "87.0% left",
     "5h", "88.0% left",
-    "5h window, % used", "5h", "7d", "7d", "5h", "Solo 24h", "Unknown", "Old 7d", "5h",
+    "North 5h window, % used", "North 5h", "North 7d", "South 7d", "South 5h", "Solo 24h", "Unknown", "Old 7d", "5h",
   ]);
   assert.equal(full.filter((text) => text === "2h 14m").length, 6);
   const compact = await renderReport({ providers }, { compact: true });

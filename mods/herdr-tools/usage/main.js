@@ -104,13 +104,15 @@ export default class AgentUsage extends View {
     this.historyDirty = false; this.historySavedAt = 0; this.historySaving = null;
     // spendThere: the script exists (the Spend option shows); spendOn: the person said to run it.
     this.spendThere = false; this.spendOn = localStorage.getItem("spend") === "on";
-    cx.spawn(async (cx) => { await this.loadHistory(); this.loadSpend(cx); });
     cx.spawn(async (cx) => {
       try {
         const local = JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}");
         const checked = checkedPaths(this.paths, local);
         this.paths = checked.paths; this.configNote = refusedText(checked.refused);
       } catch { /* no local.json, or not JSON: the defaults */ }
+      // After the paths are known: the history is in the folder local.json names, not always the default one.
+      await this.loadHistory();
+      this.loadSpend(cx);
       this.refresh(cx);
     });
     cx.timer.every(VISIBLE_MS, (cx) => {
@@ -289,6 +291,9 @@ export default class AgentUsage extends View {
   }
 
   seriesKey(family, p, tag) { return `${family}|${accountTitle(p)}|${tag}`; }
+  // What a quota row is called in the history and on its graph button: the window's whole name ("North 5h").
+  // A row under a scope's heading shows only the period ("5h"), which two scopes of one account share.
+  seriesTag(row) { return row.window?.tag || row.tag; }
 
   record(report) {
     const h = this.history, now = Date.now();
@@ -296,9 +301,10 @@ export default class AgentUsage extends View {
     let added = false;
     for (const g of groupAccounts(report)) for (const p of g.members) {
       if (p.status === "stale" || p.status === "no-data") continue;
-      for (const { window: w, tag } of quotaWindowRows(p.windows ?? [])) {
+      for (const row of quotaWindowRows(p.windows ?? [])) {
+        const w = row.window;
         if (typeof w.displayPercent !== "number") continue;
-        const k = this.seriesKey(g.family, p, tag);
+        const k = this.seriesKey(g.family, p, this.seriesTag(row));
         (h.series[k] ??= []).push([now, w.displayPercent]);
         added = true;
       }
@@ -396,9 +402,9 @@ export default class AgentUsage extends View {
   // The trend of one window: % used as a line (0-100, the current window's start marked), % used per slot as
   // bars (lighter where estimated across a gap), and the totals under it.
   graph(u, g, p, rows) {
-    const tags = rows.map((r) => r.tag), id = `${g.family}|${accountTitle(p)}`;
+    const tags = rows.map((r) => this.seriesTag(r)), id = `${g.family}|${accountTitle(p)}`;
     const tag = tags.includes(this.graphTag[id]) ? this.graphTag[id] : tags[0];
-    const w = rows.find((r) => r.tag === tag)?.window ?? {};
+    const w = rows.find((r) => this.seriesTag(r) === tag)?.window ?? {};
     const range = RANGES.some(([k]) => k === this.range) ? this.range : "24h", span = spanOf(range), now = Date.now(), N = SLOTS[range];
     const used = percentWord(this.report) === "used";
     const start = Number.isFinite(w.resetsAt) && Number.isFinite(w.windowMinutes) ? (w.resetsAt - w.windowMinutes * 60) * 1000 : null;
