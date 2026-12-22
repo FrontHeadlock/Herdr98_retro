@@ -57,6 +57,13 @@ test("no usagebar (env answers 127): it tries again only after 5 minutes", async
   assert.equal(host.count("notify"), 3, host.debug());
 });
 
+test("an answer that came too late or broken is asked for again at the next tick", async () => {
+  host.agents = () => [agent];
+  await start();
+  await run(MIN, { code: 0, stdout: "", stderr: "" });
+  assert.equal(host.count("notify"), 1 + 4, host.debug());
+});
+
 test("alerts turned off: nothing is run, and turning them on asks again", async () => {
   host.agents = () => [agent];
   host.shared.set("desk98.alerts", "off");

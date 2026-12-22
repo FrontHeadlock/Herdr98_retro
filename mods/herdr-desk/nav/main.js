@@ -68,8 +68,7 @@ export default class DeskNav extends View {
         if (r.code !== 0) return;
         for (const { title, body, level } of JSON.parse(r.stdout).toasts ?? []) notify({ title, body, level, action: { name: "herdr-desk.open-usage" } });
       } catch {
-        // exec itself could not start it, or its answer was not JSON: no toasts this time, and no hurry to retry.
-        this.missingAt = Date.now();
+        // It took over 15 s, or its answer was not JSON: no toasts this time.
       } finally {
         this.toastBusy = false;
       }
