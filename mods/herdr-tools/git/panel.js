@@ -61,7 +61,7 @@ export default class Panel {
     if (!shown(null)) return;
     // Behind another app the tab may still be in view (a second screen): it keeps up, ten times slower.
     if (appWindow()?.active === false && (this.idle = ((this.idle ?? 0) + 1) % 10) !== 1) return;
-    // A pinned folder (the Pin button, desk-git.show:<folder>) is shown whatever terminal has the focus.
+    // A pinned folder (the Pin button, herdr-tools.show:<folder>) is shown whatever terminal has the focus.
     const pin = shared(PIN);
     const loc = pin?.cwd ? { cwd: pin.cwd, on: pin.on ?? null, space: null, pinned: true } : location(this.loc?.pinned ? null : this.loc), key = JSON.stringify(loc);
     if (key !== this.locKey) { this.loc = loc; this.locKey = key; this.visit(cx); return; }

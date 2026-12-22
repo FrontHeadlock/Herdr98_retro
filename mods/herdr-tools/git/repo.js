@@ -198,7 +198,7 @@ export async function pull(root, on, number) {
   if (repo) {
     try {
       threads = parseThreads(await gh(root, on, ["api", "graphql", ...(repo.host === "github.com" ? [] : ["--hostname", repo.host]),
-        "-f", `query=${THREADS_QUERY}`, "-F", `o=${repo.owner}`, "-F", `r=${repo.repo}`, "-F", `n=${pr.number}`]));
+        "-f", `query=${THREADS_QUERY}`, "-f", `o=${repo.owner}`, "-f", `r=${repo.repo}`, "-F", `n=${pr.number}`])); // -F: a number
     } catch { /* the rest of the pull request still shows; the view says the threads could not be read */ }
   }
   return { ...pr, threads };

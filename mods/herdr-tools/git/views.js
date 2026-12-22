@@ -117,7 +117,7 @@ export class HistoryView {
   status() {
     if (!this.key) return this.loading ? "Reading..." : "";
     const n = this.commits.filter((c) => this.ahead.has(c.sha)).length;
-    return `${this.commits.length}${this.more ? "+" : ""} commits${n ? `, ${n} not pushed` : ""}`;
+    return `${this.commits.length}${this.more ? "+" : ""} commit${this.commits.length === 1 ? "" : "s"}${n ? `, ${n} not pushed` : ""}`;
   }
 
   /** o: { open: the shared diff request, onFile(commit, file), shows: whether the diff window is on screen }. */

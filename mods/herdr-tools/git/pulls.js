@@ -28,7 +28,7 @@ export class PullsView {
   constructor() {
     this.key = null; this.head = null; this.at = 0; this.list = null; this.sel = null; this.pr = null;
     this.loading = false; this.error = ""; this.missing = false; this.compose = null; this.notice = ""; this.sending = false;
-    // A pull request asked for by number (desk-git.pr:<number>) before its repository's list was read.
+    // A pull request asked for by number (herdr-tools.pr:<number>) before its repository's list was read.
     this.want = null;
     // Made here (init), not while drawing: the message an agent is about to get, which the person can edit.
     this.input = TextareaState.new({ value: "", rows: 6 });
@@ -86,7 +86,7 @@ export class PullsView {
     cx.notify();
   }
 
-  /** Shows this pull request (desk-git.pr:<number>), now or once the list is read. */
+  /** Shows this pull request (herdr-tools.pr:<number>), now or once the list is read. */
   choose(cx, s, number) {
     if (s && this.list && this.key === JSON.stringify([s.on, s.root])) { this.pick(cx, s, number); return; }
     this.want = number; this.at = 0;

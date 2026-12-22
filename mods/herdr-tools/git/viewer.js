@@ -50,7 +50,7 @@ export default class Viewer {
     if (this.req && !this.req.commit && !this.loading && this.watch.due()) this.load(cx);
   }
 
-  // A button, a key, or a command sent as desk-git.<name> (keys.json, herdr-app do).
+  // A button, a key, or a command sent as herdr-tools.<name> (keys.json, herdr-app do).
   act(name, cx) {
     if (name === "next") this.step(1);
     else if (name === "prev") this.step(-1);

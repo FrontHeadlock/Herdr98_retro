@@ -72,6 +72,8 @@ const answer = (nodes) => ok({ data: { repository: { pullRequest: { reviewThread
 
 test("review threads: how many are open, or that there are none", async () => {
   assert.ok((await readPull(answer([THREAD]))).includes("1 unresolved"));
+  const { args } = host.calls.find((c) => c.raw.args[0] === "api").raw;
+  assert.deepEqual(args.slice(-6), ["-f", "o=o", "-f", "r=r", "-F", "n=7"], "gh reads a -F name of digits only as a number");
   host.calls.length = 0;
   assert.ok((await readPull(answer([]))).includes("None unresolved"));
 });

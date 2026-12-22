@@ -4,7 +4,7 @@
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { Host, loadDefault, flush, node } from "../../../tools/test-support/host-harness.js";
+import { Host, loadDefault, flush, node, texts } from "../../../tools/test-support/host-harness.js";
 import { deskLayout } from "../../../tools/test-support/render-all.js";
 
 const host = new Host();
@@ -30,6 +30,7 @@ test("a file of a commit opens as what that commit changed in it", async () => {
   view.init(host.props, host.cx);
   for (let i = 0; i < 4; i++) { await host.advance(500); await answer(); await answer(); }
   const click = async (id) => { node(view.render(host.cx), id).attrs.on_click({}, host.cx); await flush(); await answer(); await answer(); };
+  assert.ok(texts(view.render(host.cx)).includes("1 commit"));
   await click("git-c-0");
   await click("git-cf-0");
   const { n: _when, ...opened } = host.shared.get("desk-git.open");
