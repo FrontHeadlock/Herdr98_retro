@@ -504,3 +504,42 @@ test("Full nests quota periods once per scope; Compact keeps each complete tag",
     "Solo 24h", "85.0% left", "Unknown", "86.0% left", "Old 7d", "87.0% left", "5h", "88.0% left", "⚠",
   ]);
 });
+
+// ---- no usagebar: an explanation, not an error
+
+test("without usagebar the tab says what is missing and that it is optional, and nothing is red", async () => {
+  const { view, collect } = await startOpenCollect();
+  collect.settle({ code: 127, stdout: "", stderr: "env: /opt/usagebar: No such file or directory" });
+  await flush();
+  const tree = view.render(host.cx), words = texts(tree);
+  assert.ok(words.includes("usagebar is not installed"), words.join(" | "));
+  assert.ok(words.includes("The Usage tab is optional: the rest of Herdr98 works without it."));
+  assert.ok(words.includes("It looks for the program at /opt/usagebar."));
+  assert.ok(!words.includes("No data"), "the empty list's title is still there");
+  assert.ok(!words.some((t) => /herdr-app-install|No such file/.test(t)), words.join(" | "));
+  const red = [];
+  (function walk(n) { if (n && typeof n === "object") { if (n.attrs.text_color === "#800000") red.push(texts(n).join(" ")); (n.elements ?? []).forEach(walk); } })(tree);
+  assert.deepEqual(red, []);
+});
+
+test("another failure of usagebar is still an error in its own words", async () => {
+  const { view, collect } = await startOpenCollect();
+  collect.settle({ code: 2, stdout: "", stderr: "config.toml: line 3: bad key" });
+  await flush();
+  const words = texts(view.render(host.cx));
+  assert.ok(words.includes("config.toml: line 3: bad key"), words.join(" | "));
+  assert.ok(!words.includes("usagebar is not installed"));
+});
+
+test("once usagebar answers, the explanation goes", async () => {
+  const { view, collect } = await startOpenCollect();
+  collect.settle({ code: 127, stdout: "", stderr: "env: /opt/usagebar: No such file or directory" });
+  await flush();
+  view.refresh(host.cx);
+  await flush();
+  const [again] = host.pending("collect");
+  assert.ok(again, host.debug());
+  again.settle(jsonResult({ version: 1, generatedAtMs: 1, filter: "open-panes", limitPercent: "remaining", emptyMessage: "", apiUsage: [], lowCachePanes: [], watchDirs: [], watchFiles: [], providers: [] }));
+  await flush();
+  assert.ok(!texts(view.render(host.cx)).includes("usagebar is not installed"));
+});

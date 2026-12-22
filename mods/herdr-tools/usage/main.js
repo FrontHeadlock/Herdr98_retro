@@ -24,11 +24,11 @@
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, layout, settings, shared, setShared } from "herdr";
-import { C, unit, bevel, button, radio, statusBar, page, win98Icon, hatch } from "../w98.js";
+import { C, unit, bevel, button, radio, statusBar, page, win98Icon, hatch, missing } from "../w98.js";
 import {
   hostIconSpec, bandColors, fillWidth, windowTagWidth, quotaWindowRows, openPanes, groupAccounts, groupName, accountTitle, hint, percentWord,
   shareLine, accountShareLines, apiWindowParts, apiModelsText, noDataText, metaText, calloutParts, compactName, compactPlaceholder,
-  lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, errorText,
+  lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, errorText, missingUsagebar,
   usagebarCommand, checkedPaths, refusedText,
 } from "./model.js";
 import { RANGES, SLOTS, spanOf, slotLabel, usedPoints, usedBetween, slots as useSlots, line as useLine } from "./trend.js";
@@ -87,7 +87,7 @@ const spendScript = () => `${home()}/.claude/spend/spend.py`;
 export default class AgentUsage extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
-    this.report = null; this.error = null; this.busy = false; this.updatedAt = null;
+    this.report = null; this.error = null; this.missing = null; this.busy = false; this.updatedAt = null;
     this.all = localStorage.getItem("filter") === "all";
     this.compact = localStorage.getItem("view") === "compact";
     // watching: folder key -> { pending: the watchFolder call under way } of the loop that follows it;
@@ -145,13 +145,15 @@ export default class AgentUsage extends View {
         const report = JSON.parse(r.stdout);
         if (report.version !== 1) throw new Error(`unsupported usagebar report version ${report.version}`);
         if (stale()) return;
-        this.report = report; this.error = null; this.updatedAt = Date.now();
+        this.report = report; this.error = null; this.missing = null; this.updatedAt = Date.now();
         this.watch(report, cx);
         this.record(report);
         if (Date.now() - this.spendAt >= SPEND_EVERY_MS) this.loadSpend(cx);
       } catch (e) {
         if (stale()) return;
-        this.error = errorText(e?.message ?? e, this.paths.binary, home());
+        // Not installed is said as that, in place of the list; anything else is an error in its own words.
+        this.missing = missingUsagebar(e?.message ?? e, this.paths.binary, home());
+        this.error = this.missing ? null : errorText(e?.message ?? e, this.paths.binary, home());
       } finally {
         this.busy = false;
         if (this.rerun) this.refresh(cx);
@@ -267,7 +269,7 @@ export default class AgentUsage extends View {
   setFilter(all, cx) {
     if (this.all === all) return;
     this.all = all; this.generation += 1; localStorage.setItem("filter", all ? "all" : "open");
-    this.report = null; this.error = null;
+    this.report = null; this.error = null; this.missing = null;
     cx.notify();
     this.refresh(cx);
   }
@@ -546,7 +548,9 @@ export default class AgentUsage extends View {
     const list = v_flex().id("agent-usage-list").flex_1().min_h(0).overflow_y_scrollbar().gap(u(4));
     if (quotaTitle) list.child(div().text_color(C.warnText).child(quotaTitle));
     if (spendOnly) list.child(bevel(u, "etched", v_flex().gap(u(2)).child(h_flex().gap(u(4)).items_center().child(this.hostIcon(u, "claude")).child(div().font_weight(700).child("Claude"))).child(spendOnly), { pad: [4, 6], bg: C.face }));
-    if (!count && !api.length && !spendOnly) {
+    // usagebar is not installed: said in place of the list (an earlier reading could not be refreshed anyway).
+    if (this.missing) list.child(missing(u, this.missing));
+    else if (!count && !api.length && !spendOnly) {
       list.child(v_flex().p(u(8)).gap(u(4)).child(div().font_weight(700).child(emptyStateTitle(this.report, this.error, this.all)))
         .when(Boolean(this.report) && !this.all, (el) => el.child(div().child("Limits show for providers with an open agent pane. Choose All to see every configured account."))));
     } else if (this.compact) {

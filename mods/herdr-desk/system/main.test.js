@@ -220,3 +220,41 @@ test("text that a narrow panel cuts short has its whole text as a tooltip", asyn
   assert.equal(tip("sys-proc-mem-0"), "Finder");
   assert.equal(tip("sys-chip"), "Apple M4 Pro");
 });
+
+// ---- a Mac without Apple's Command Line Tools
+
+const NO_TOOLS = { code: 1, stdout: "", stderr: "xcode-select: note: No developer tools were found, requesting install.\nSee `man xcode-select` for more details.\n" };
+test("without python3 it says what to install and stops asking: each run makes macOS offer the install again", async () => {
+  const view = new System();
+  view.init({}, host.cx);
+  await host.advance(1000);
+  for (const c of host.calls.filter((x) => !x.settled)) c.settle(NO_TOOLS);
+  await flush();
+  const text = shown(view);
+  assert.ok(text.includes("Python 3 is not installed"), text.join(" | "));
+  assert.ok(text.includes("Install them with: xcode-select --install"));
+  assert.ok(!text.some((t) => t.includes("man xcode-select")));
+  const before = host.calls.length;
+  for (let i = 0; i < 180; i++) { await host.advance(1000); view.render(host.cx); }
+  assert.equal(host.calls.length, before, "it ran python3 again without being asked");
+  // Refresh asks again, and a reading brings the tab back.
+  await click(view, "sys-refresh~btn");
+  assert.ok(host.calls.length > before);
+  for (const c of runs("main").filter((x) => !x.settled)) c.settle(jsonResult(MAIN));
+  for (const c of runs("ping").filter((x) => !x.settled)) c.settle(jsonResult(PING));
+  await flush();
+  assert.ok(shown(view).includes("Apple M4 Pro"));
+  await host.advance(60000);
+  assert.ok(runs("main").length > 2, "the readings go on by themselves again");
+});
+
+test("python3 that goes away later (a macOS update can break the tools) is said too, not hidden behind old readings", async () => {
+  const view = await start();
+  assert.ok(shown(view).includes("Apple M4 Pro"));
+  await host.advance(15000);
+  for (const c of host.calls.filter((x) => !x.settled)) c.settle({ code: 1, stdout: "", stderr: "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun\n" });
+  await flush();
+  const text = shown(view);
+  assert.ok(text.includes("Python 3 is not installed"), text.join(" | "));
+  assert.ok(!text.includes("✓ All normal"), "it called readings that stopped normal");
+});

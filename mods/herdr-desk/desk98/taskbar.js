@@ -120,12 +120,15 @@ export default class Taskbar {
 
   // Coming into Herdr 98: the boot screen and the welcome (at most every half
   // hour unless forced), else just the chime (not on every reload of the mod).
-  boot(force = false) {
+  // Herdr98_retro: switched off in Display Properties > Effects (shared "win98.bootscreen" is "off"), coming in
+  // shows neither, only the chime. asked: the boot command (herdr-desk.boot), which shows them all the same.
+  boot(force = false, asked = false) {
     const now = Date.now();
+    const quiet = !asked && shared("win98.bootscreen") === "off";
     const last = force ? 0 : Number(shared("win98.boot")) || 0;
     const seen = Number(shared("win98.init")) || 0;
     setShared("win98.init", now);
-    if (now - last > 30 * 60 * 1000) {
+    if (!quiet && now - last > 30 * 60 * 1000) {
       setShared("win98.boot", now);
       openOverlay({ mod: "herdr-desk", kind: "dialog", frame: "none", modal: true, width: 1, height: 1, props: { part: "base", role: "dialog", kind: "screen", mode: "boot" } });
     } else if (now - seen > 20 * 1000) sfx("startup");
@@ -177,7 +180,7 @@ export default class Taskbar {
       case "welcome":
         return openDialog("welcome", {});
       case "boot":
-        return this.boot(true);
+        return this.boot(true, true);
       case "small_fonts":
         return setShared("win98.scale", 1);
       case "large_fonts":
@@ -257,7 +260,8 @@ export default class Taskbar {
     }));
     const layoutItems = layouts().map((name) => ({
       label: name === "win98" ? "Herdr 98" : name,
-      radio: name === "win98",
+      // The layout on screen: its title is its file's name.
+      radio: name === (layout()?.title || "Herdr98_retro"),
       act: { run: ["layout.switch", { name }] },
     }));
     return [

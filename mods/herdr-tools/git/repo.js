@@ -190,16 +190,16 @@ export async function pulls(root, on) {
   return parsePulls(await gh(root, on, ["pr", "list", "--state", "open", "--limit", "30", "--json", LIST_FIELDS]));
 }
 
-/** One pull request with its checks, and its unresolved review threads (an empty list if they can't be read). */
+/** One pull request with its checks, and its unresolved review threads (null if they can't be read). */
 export async function pull(root, on, number) {
   const pr = parsePull(await gh(root, on, ["pr", "view", String(Number(number)), "--json", VIEW_FIELDS]));
   const repo = repoOf(pr.url);
-  let threads = [];
+  let threads = null;
   if (repo) {
     try {
       threads = parseThreads(await gh(root, on, ["api", "graphql", ...(repo.host === "github.com" ? [] : ["--hostname", repo.host]),
         "-f", `query=${THREADS_QUERY}`, "-F", `o=${repo.owner}`, "-F", `r=${repo.repo}`, "-F", `n=${pr.number}`]));
-    } catch {}
+    } catch { /* the rest of the pull request still shows; the view says the threads could not be read */ }
   }
   return { ...pr, threads };
 }

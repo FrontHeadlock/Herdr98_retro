@@ -127,6 +127,14 @@ export function group(u, content, o = {}) {
   return bevel(u, "etched", content, { pad: o.pad ?? [6, 8], bg: C.face });
 }
 
+/**
+ * What a panel shows in place of its content when a program it needs is not installed: which one, that the panel
+ * is optional, and how to get it. An ordinary state, so nothing in it is red. o: { title, lines: [text] }.
+ */
+export function missing(u, o) {
+  return group(u, v_flex().gap(u(4)).child(div().font_weight(700).child(o.title)).children(o.lines.map((text) => div().child(text))), { pad: [6, 8] });
+}
+
 // ---- title bar
 
 const RECT = () => PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();

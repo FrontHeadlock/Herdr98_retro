@@ -1,7 +1,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, focused, panes, exec, shared, setShared, checking, home } from "herdr";
-import { openAgent, C, mono, unit, button, field, group, radio, statusBar, page, win98Icon } from "../w98.js";
+import { openAgent, C, mono, unit, button, field, group, radio, statusBar, page, win98Icon, missing } from "../w98.js";
+import { noPython, pythonMissing } from "../python.js";
 // Rebuilt: the original embedded script was cut off in the photos. Same contract: argv mode, base, q; prints
 // [[label, path, kind]] as JSON, kind "dir" | "file" | "" (a plain line). Limits per the guide, section 5.3.
 const py = [
@@ -126,6 +127,7 @@ export default class Explorer extends View {
   // Opens (or refreshes) the popup: mode "complete" (folders matching what is typed) or "browse" (the folders
   // that hold this one, then its subfolders).
   folders(s, c, mode, typed) {
+    if (s.missing) return; // it reads with the same python3
     const n = ++s.dropSeq;
     c.spawn(async (cx) => {
       try {
@@ -224,16 +226,21 @@ export default class Explorer extends View {
     s.selectedRow = null;
     s.rows = [];
     s.note = "Loading...";
+    s.missing = false;
     cx.notify();
     cx.spawn(async (c) => {
       try {
         const r = await exec("/usr/bin/python3", args, { on: s.on, timeout: 13000 });
         if (n !== s.seq) return;
-        if (r.code) throw Error(r.stderr.trim().split("\n").pop());
+        if (r.code) throw Error(noPython(r.stderr) ? r.stderr : r.stderr.trim().split("\n").pop());
         s.rows = JSON.parse(r.stdout);
         s.note = "No matches";
       } catch (e) {
-        if (n === s.seq) s.note = String(e).slice(-180);
+        if (n === s.seq) {
+          // No python3 where the files are: said as that, with how to install it.
+          s.missing = noPython(e);
+          s.note = s.missing ? "" : String(e).slice(-180);
+        }
       }
       c.notify();
     });
@@ -371,7 +378,8 @@ export default class Explorer extends View {
       .flex_1()
       .min_h(0)
       .overflow_y_scrollbar();
-    if (!s.rows.length) list = list.child(div().p(u(4)).child(s.note));
+    if (s.missing) list = list.child(missing(u, pythonMissing(s.on)));
+    else if (!s.rows.length) list = list.child(div().p(u(4)).child(s.note));
     let dirs = 0,
       files = 0;
     s.rows.forEach(([label, path, k], i) => {

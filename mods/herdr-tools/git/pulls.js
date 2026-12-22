@@ -6,9 +6,9 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea, TextareaState } from "gpui-base";
-import { C, font, button, field } from "../w98.js";
+import { C, font, button, field, missing } from "../w98.js";
 import { pulls, pull, recipients, deliver, browse } from "./repo.js";
-import { tallyText, reviewText, mergeText, fixCheckMessage, threadsMessage, ghProblem } from "./pr.js";
+import { tallyText, reviewText, mergeText, fixCheckMessage, threadsMessage, ghProblem, ghMissing, GH_MISSING } from "./pr.js";
 
 const GREEN = "#005000", AMBER = "#b07000";
 const hover = () => "#dcdcf0";
@@ -27,7 +27,7 @@ const STATE = { fail: "failed", pending: "running", pass: "passed", skip: "skipp
 export class PullsView {
   constructor() {
     this.key = null; this.head = null; this.at = 0; this.list = null; this.sel = null; this.pr = null;
-    this.loading = false; this.error = ""; this.compose = null; this.notice = ""; this.sending = false;
+    this.loading = false; this.error = ""; this.missing = false; this.compose = null; this.notice = ""; this.sending = false;
     // A pull request asked for by number (desk-git.pr:<number>) before its repository's list was read.
     this.want = null;
     // Made here (init), not while drawing: the message an agent is about to get, which the person can edit.
@@ -39,22 +39,22 @@ export class PullsView {
   sync(cx, s, force = false) {
     if (!s || this.loading) return;
     const key = JSON.stringify([s.on, s.root]);
-    if (key !== this.key) { this.list = null; this.sel = null; this.pr = null; this.error = ""; this.compose = null; this.notice = ""; this.at = 0; }
+    if (key !== this.key) { this.list = null; this.sel = null; this.pr = null; this.error = ""; this.missing = false; this.compose = null; this.notice = ""; this.at = 0; }
     const every = this.pr?.tally?.pending ? 20000 : 60000;
     if (!force && key === this.key && this.head === s.head && Date.now() - this.at < every) return;
     this.key = key; this.head = s.head; this.loading = true;
     const want = this.want, before = want ?? this.sel;
     cx.spawn(async (c) => {
-      let list = null, pr = null, sel = null, error = "";
+      let list = null, pr = null, sel = null, error = "", gone = false;
       try {
         list = await pulls(s.root, s.on);
         // One asked for by number is shown even when it is not among the newest open ones.
         sel = before !== null && (before === want || list.some((p) => p.number === before)) ? before : list.find((p) => p.head === s.branch.name)?.number ?? list[0]?.number ?? null;
         if (sel !== null) pr = await pull(s.root, s.on, sel);
-      } catch (e) { error = ghProblem(e); }
+      } catch (e) { error = ghProblem(e); gone = ghMissing(e); }
       this.loading = false; this.at = Date.now();
       if (this.key !== key) { c.notify(); return; }
-      this.error = error;
+      this.error = error; this.missing = gone;
       if (this.want === want) this.want = null;
       else this.at = 0; // one was asked for while this read ran: read again at once
       // The one asked for by number replaces whatever was selected before.
@@ -139,6 +139,8 @@ export class PullsView {
   }
 
   render(u, s) {
+    // gh is not installed: an ordinary state, said as that and not as a red error.
+    if (this.missing) return [missing(u, GH_MISSING).flex_none()];
     if (this.list === null) return [field(u, empty(u, this.error || "Asking GitHub...", this.error ? tone(this.error) : C.dim), { pad: [1, 1] }).flex_1().min_h(0)];
     if (!this.list.length) return [field(u, empty(u, this.error || "No open pull requests in this repository."), { pad: [1, 1] }).flex_1().min_h(0)];
 
@@ -180,7 +182,7 @@ export class PullsView {
         .child(div().flex_none().text_color(C.dim).child(`${pr.changedFiles} ${pr.changedFiles === 1 ? "file" : "files"}`)))
       .child(fact("Checks", tallyText(pr.tally), pr.tally.fail ? C.warnText : pr.tally.pending ? C.midText : undefined))
       .child(fact("Review", reviewLine, pr.reviewDecision === "CHANGES_REQUESTED" ? C.warnText : undefined))
-      .child(fact("Threads", threads.length ? `${threads.length} unresolved` : "None unresolved", threads.length ? C.warnText : undefined))
+      .child(fact("Threads", !pr.threads ? "Could not be read" : threads.length ? `${threads.length} unresolved` : "None unresolved", threads.length ? C.warnText : undefined))
       .child(fact("Merge", merge.text, merge.bad ? C.warnText : undefined)));
     parts.push(h_flex().flex_none().gap(u(4))
       .child(button(u, "git-pr-open", "Open on GitHub", () => browse(pr.url), { h: 22, pad: [0, 6] }).flex_none())

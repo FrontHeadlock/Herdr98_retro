@@ -202,7 +202,8 @@ export class BranchesView {
 
   status() {
     if (!this.key) return this.loading ? "Reading..." : "";
-    return `${this.branches.length} ${this.branches.length === 1 ? "branch" : "branches"}, ${this.worktrees.length} ${this.worktrees.length === 1 ? "worktree" : "worktrees"}`;
+    const trees = this.worktrees.length;
+    return `${this.branches.length} ${this.branches.length === 1 ? "branch" : "branches"}${trees ? `, ${trees} ${trees === 1 ? "worktree" : "worktrees"}` : ""}`;
   }
 
   /** o: { onBranch(name or null for the checked out one) }. */
@@ -245,6 +246,8 @@ export class BranchesView {
     else if (!this.branches.length) blist.child(empty(u, "No branches yet."));
     else this.branches.forEach((b, i) => blist.child(branch(b, i)));
     const wlist = v_flex().id(`git-trees-${s.root}`).flex_1().min_h(0).overflow_y_scrollbar();
+    // A repository always has one, its own checkout: an empty list means git's answer could not be read (repo.js, refs).
+    if (this.key && !this.error && !this.worktrees.length) wlist.child(empty(u, "The worktrees could not be read."));
     this.worktrees.forEach((w, i) => wlist.child(tree(w, i)));
     const rows = Math.min(6, Math.max(1, this.worktrees.length));
     return [

@@ -521,7 +521,13 @@ function baseModule() {
   });
 }
 
-export async function loadDefault(file, host, { legacy = false } = {}) {
+/** The default export of a mod's main.js: its View class. */
+export async function loadDefault(file, host, options) {
+  return (await loadModule(file, host, options)).default;
+}
+
+/** Every export of a mod file, loaded against the stub host: for a part that is not a View of its own. */
+export async function loadModule(file, host, { legacy = false } = {}) {
   if (typeof vm.SourceTextModule !== "function") throw new Error("These tests load the real mods as vm modules. Run them with tools/test.sh (node --experimental-vm-modules --test).");
   const cache = new Map();
   const stubs = new Map([
@@ -546,5 +552,5 @@ export async function loadDefault(file, host, { legacy = false } = {}) {
   cache.set(identifier, mod);
   await mod.link(linker);
   await mod.evaluate();
-  return mod.namespace.default;
+  return mod.namespace;
 }

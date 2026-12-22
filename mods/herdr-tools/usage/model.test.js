@@ -5,7 +5,7 @@ import {
   HOST_ICON_OVERRIDES, OPEN_COMMAND, bandColors, fillWidth, windowTagWidth, quotaWindowRows, emptyTitle, clock, tilde, sourceText, ago, openPanes,
   groupAccounts, groupName, accountTitle, hint, percentWord, shareLine, accountShareLines, apiWindowParts, apiModelsText,
   noDataText, metaText, calloutParts, compactName, compactPlaceholder, lowCacheText, emptyStateTitle, quotaPolicyTitle,
-  footerText, errorText, toastNotifications, hostIconSpec, GENERIC_USAGE_ICON,
+  footerText, errorText, missingUsagebar, toastNotifications, hostIconSpec, GENERIC_USAGE_ICON,
   usagebarCommand, checkedPaths, refusedText,
 } from "./model.js";
 
@@ -326,9 +326,22 @@ test("footerText", () => {
 });
 
 test("errorText explains a missing binary", () => {
-  assert.equal(errorText("spawn /x: No such file or directory", `${HOME}/.local/bin/usagebar`, HOME),
-    "usagebar not found at ~/.local/bin/usagebar: run scripts/herdr-app-install.sh");
+  // Herdr98_retro: it named scripts/herdr-app-install.sh, a script of herdr-agent-usage that this repository does not have.
+  assert.equal(errorText("spawn /x: No such file or directory", `${HOME}/.local/bin/usagebar`, HOME), "usagebar is not installed at ~/.local/bin/usagebar");
   assert.equal(errorText(new Error("bad"), "/x", HOME), "Error: bad");
+});
+
+test("missingUsagebar: what is missing, that the tab is optional, and where to get it", () => {
+  const m = missingUsagebar("env: /home/user-1/.local/bin/usagebar: No such file or directory", `${HOME}/.local/bin/usagebar`, HOME);
+  assert.equal(m.title, "usagebar is not installed");
+  assert.deepEqual(m.lines, [
+    "The Usage tab is optional: the rest of Herdr98 works without it.",
+    "It looks for the program at ~/.local/bin/usagebar.",
+    "Get it from the herdr-agent-usage releases (Update... below). Another place for it goes in usage/local.json.",
+  ]);
+  assert.ok(!JSON.stringify(m).includes("herdr-app-install"));
+  assert.equal(missingUsagebar("usagebar exited 2", "/x", HOME), null, "any other failure is an error, said in its own words");
+  assert.equal(missingUsagebar(new Error("spawn /x: No such file or directory"), "/x", HOME).lines[1], "It looks for the program at /x.");
 });
 
 test("toastNotifications maps toasts to notify arguments with the family icon", () => {

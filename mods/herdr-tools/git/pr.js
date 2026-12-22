@@ -136,6 +136,22 @@ export function threadsMessage(pr, threads, at) {
   return `Pull request #${pr.number} (${pr.url}), branch ${pr.headRefName}, has ${threads.length} unresolved review ${threads.length === 1 ? "thread" : "threads"}.\n${where(at)}Address each one on ${pr.headRefName}, then tell me what you changed and what you would reply.\n\n${AS_DATA}\n\n${quoted.join("\n\n")}`;
 }
 
+// Herdr98_retro: gh is not installed, which is an ordinary state and not a failure. ghMissing(error) says so;
+// GH_MISSING is what the Pulls view shows in place of its list (w98.js, missing).
+const NO_REMOTE = /none of the git remotes|no git remotes|not a git repository/i, NO_LOGIN = /gh auth login|not logged in|authentication|HTTP 401/i;
+export function ghMissing(error) {
+  const s = String(error?.message ?? error ?? "");
+  return !NO_REMOTE.test(s) && !NO_LOGIN.test(s) && /ENOENT|not found|No such file|cannot find|could not start|os error 2/i.test(s) && !/pull request/i.test(s);
+}
+export const GH_MISSING = {
+  title: "The GitHub CLI (gh) is not installed",
+  lines: [
+    "Pull requests are optional: the rest of the Git tab works without it.",
+    "Install it with: brew install gh",
+    "Then run gh auth login in a terminal and press Refresh.",
+  ],
+};
+
 /** Why `gh` failed, for a person: not installed, not logged in, not a GitHub repository, or what it said. */
 export function ghProblem(error) {
   const s = String(error?.message ?? error ?? "");

@@ -325,8 +325,22 @@ export function footerText(updatedAt, busy, everyMs) {
 // A failed usagebar run as a one-line message.
 export function errorText(message, binary, homeDir) {
   return String(message).includes("No such file")
-    ? `usagebar not found at ${tilde(binary, homeDir)}: run scripts/herdr-app-install.sh`
+    ? `usagebar is not installed at ${tilde(binary, homeDir)}`
     : String(message);
+}
+
+// Herdr98_retro: usagebar is not installed, which is an ordinary state and not a failure: { title, lines } for
+// the panel to show in place of its list (w98.js, missing), or null for any other failure.
+export function missingUsagebar(message, binary, homeDir) {
+  if (!String(message?.message ?? message).includes("No such file")) return null;
+  return {
+    title: "usagebar is not installed",
+    lines: [
+      "The Usage tab is optional: the rest of Herdr98 works without it.",
+      `It looks for the program at ${tilde(binary, homeDir)}.`,
+      "Get it from the herdr-agent-usage releases (Update... below). Another place for it goes in usage/local.json.",
+    ],
+  };
 }
 
 // The toasts of `notify --json` as herdr-app notify() arguments. `report` is

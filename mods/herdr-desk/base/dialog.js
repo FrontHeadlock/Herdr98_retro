@@ -626,6 +626,8 @@ export default class Dialog {
         .p(u(6))
         .child(this.check(u, "snd", "Play &sounds (startup, dialogs, games)", shared("win98.mute") !== true, () => setShared("win98.mute", shared("win98.mute") !== true)))
         .child(this.check(u, "clippy", "Show the &Office Assistant", shared("win98.clippy") !== "off", () => setShared("win98.clippy", shared("win98.clippy") === "off" ? "on" : "off")))
+        // Herdr98_retro: the boot screen and the welcome on starting Herdr (desk98/taskbar.js, boot).
+        .child(this.check(u, "boot", "Show the &boot screen when Herdr starts", shared("win98.bootscreen") !== "off", () => setShared("win98.bootscreen", shared("win98.bootscreen") === "off" ? "on" : "off")))
         .child(etch(u))
         .child(v_flex().text_color(C.dim).children(lines("Sounds also follow Herdr's own setting\n(Control Panel > Alerts)."))),
       v_flex()

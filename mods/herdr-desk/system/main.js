@@ -22,7 +22,8 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, exec, layout } from "herdr";
-import { C, unit, bevel, button, group, progress, statusBar, page, win98Icon } from "../w98.js";
+import { C, unit, bevel, button, group, progress, statusBar, page, win98Icon, missing } from "../w98.js";
+import { noPython, pythonMissing } from "../python.js";
 import { SCRIPT, cpuPercent, due } from "./measure.js";
 
 const HISTORY = 30,
@@ -116,6 +117,8 @@ export default class SpaceDesk extends View {
     this.mode = props()?.mode ?? "System";
     this.data = null;
     this.error = "";
+    // missing: python3 cannot run here. Nothing is measured then until Refresh is pressed (python.js).
+    this.missing = false;
     this.busy = false;
     this.last = 0;
     // prev: the CPU counters of the reading before; soon: the last reading had none to compare with.
@@ -135,6 +138,7 @@ export default class SpaceDesk extends View {
     cx.timer.every(1000, (c) => this.tick(c));
   }
   tick(cx, force = false) {
+    if (this.missing && !force) return;
     const now = Date.now(),
       st = {
         closed: this.closed(),
@@ -202,8 +206,9 @@ export default class SpaceDesk extends View {
     cx.spawn(async (c) => {
       try {
         const r = await exec("/usr/bin/python3", ["-I", "-c", SCRIPT, jobs.join(",")], { on: null, timeout: 15000 });
-        if (r.code) throw Error(r.stderr.trim().split("\n").pop());
+        if (r.code) throw Error(noPython(r.stderr) ? r.stderr : r.stderr.trim().split("\n").pop());
         const fresh = JSON.parse(r.stdout);
+        this.missing = false;
         if (fresh.ticks) {
           const cur = { ticks: fresh.ticks, at: Date.now() },
             cpu = cpuPercent(this.prev, cur);
@@ -221,7 +226,8 @@ export default class SpaceDesk extends View {
           this.record(fresh, started);
         }
       } catch (e) {
-        this.error = String(e).slice(-160);
+        this.missing = noPython(e);
+        this.error = this.missing ? "" : String(e).slice(-160);
       }
       if (ping) this.pinging = false;
       else this.busy = false;
@@ -249,7 +255,7 @@ export default class SpaceDesk extends View {
   }
   render(cx) {
     const u = unit(),
-      d = this.data;
+      d = this.missing ? null : this.data; // without python3 the last readings are old, and nothing replaces them
     if (!d && !this.busy && !this.error && this.shown()) cx.timer.after(1, (c) => this.tick(c));
     const T = (s) => div().child(String(s));
     const note = (s, warn) =>
@@ -672,7 +678,7 @@ export default class SpaceDesk extends View {
               ),
         ),
       );
-    } else boxes.child(group(u, div().child(this.error || "Reading...")));
+    } else boxes.child(this.missing ? missing(u, pythonMissing(null)) : group(u, div().child(this.error || "Reading...")));
     // The header line: what is wrong now, worst first, or that all is well. For the network it says where the
     // problem likely is (diagnose) rather than "Loss". It is cut short in a narrow panel: its tooltip has it all.
     const worst = Math.max(0, ...problems.map(([, l]) => l[0]));
