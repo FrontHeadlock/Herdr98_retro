@@ -113,6 +113,16 @@ function chain() {
   return proxy;
 }
 
+// v_virtual_list(id, count, sizes, key, render): Herdr asks only for the rows in view. Here those are the first
+// IN_VIEW, so a test reads what a list shows when it opens.
+const IN_VIEW = 60;
+function virtualList(id, count, _sizes, _key, render) {
+  const list = chain();
+  list.attrs.id = id;
+  list.elements.push(...render({ start: 0, end: Math.min(count, IN_VIEW) }));
+  return list;
+}
+
 // image(path) and svg(path): Herdr draws nothing for a file that is not there. Here it is an error.
 function picture(path) {
   if (String(path).startsWith("mods/") && !existsSync(join(REPO, path))) throw new Error(`there is no picture ${path}`);
@@ -502,7 +512,7 @@ function baseModule() {
   return synthetic("gpui-base", ["v_flex", "h_flex", "v_virtual_list", ...names, ...states], function () {
     this.setExport("v_flex", chain);
     this.setExport("h_flex", chain);
-    this.setExport("v_virtual_list", chain);
+    this.setExport("v_virtual_list", virtualList);
     for (const name of names) this.setExport(name, builders());
     for (const name of states) this.setExport(name, stateClass());
   });

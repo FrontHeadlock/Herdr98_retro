@@ -34,8 +34,11 @@ function fetch(into, repo, version, folders) {
   git("-C", into, "sparse-checkout", "set", ...folders);
 }
 
+// An element's members: written as a method, name(...), or as a property that holds a function, name: (...) => ...;
+// (Scrollbar.vertical). A parameter that takes a function reads alike but ends in a comma.
+const members = (types) => [...all(types, /^\s*(?:static |readonly )?(\w+)(?:<[^>\n]*>)?\??\(/gm), ...all(types, /^\s*(?:readonly )?(\w+)\??: \([^\n]*\) => [^\n]*;$/gm)];
 const scripts = (dir) => readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => read(dir, f));
-// Herdr's key files are JSON with comments: { context: { key: command } }.
+// Herdr's key files are JSON with comments: { context: { key: command } }. The layout is for macOS: its file.
 const keysOf = (file) => Object.assign({}, ...Object.values(JSON.parse(read(file).replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"))).filter((v) => typeof v === "object"));
 const moduleOf = (types, name) => new RegExp(`declare module "${name}" \\{(.*?)\\n\\}`, "s").exec(types)[1];
 const exportsOf = (types) => names(all(types, /^\s*export (?:declare )?(?:abstract )?(?:function|const|class|let) (\w+)/gm));
@@ -60,9 +63,9 @@ try {
   const api = {
     versions,
     modules: { herdr: exportsOf(read(app, "api/released/herdr.d.ts")), "gpui-kit": exportsOf(moduleOf(kit, "gpui-kit")), "gpui-base": exportsOf(moduleOf(kit, "gpui-base")) },
-    methods: names(all(kit, /^\s*(?:static |readonly )?(\w+)(?:<[^>\n]*>)?\??\(/gm).filter(inUse)),
+    methods: names(members(kit).filter(inUse)),
     commands: names(all(read(app, "docs/commands.md"), /`([a-z]+(?:\.[a-z_]+)+)`/g)),
-    keys: { ...keysOf(join(app, "defaults/keys.json")), ...keysOf(join(app, "defaults/keys.macos.json")) },
+    keys: keysOf(join(app, "defaults/keys.macos.json")),
     shared: { "herdr-app": names(sharedNames(scripts(own))), skillshare: existsSync(panel) ? names(sharedNames(scripts(panel))) : [] },
   };
   writeFileSync(join(root, "tools/test-support/herdr-api.json"), `${JSON.stringify(api, null, 1)}\n`);
