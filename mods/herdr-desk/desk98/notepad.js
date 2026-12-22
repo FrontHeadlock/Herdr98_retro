@@ -79,6 +79,7 @@ export default class Notepad {
     this.status = draft?.status ?? true;
     this.tabs = [];
     this.memos = 0;
+    this.wait = 0; // how many ticks of 350 ms a change waits before the draft is written
     for (const tab of draft?.tabs || []) this.add(tab);
     if (!this.tabs.length) this.add({});
     this.index = Math.min(draft?.index || 0, this.tabs.length - 1);
@@ -87,7 +88,7 @@ export default class Notepad {
     if (this.visible) this.activate(cx);
     // Keeps the draft, and the line and column in the status bar.
     cx.timer.every(350, (c) => {
-      if (this.pending) this.persist();
+      if (this.pending && --this.wait <= 0) this.persist();
       if (!this.visible || this.dialog || this.closed || !this.tabs.length) return;
       const caret = this.tab().input.selected_range().end;
       if (this.caret === caret) return;
@@ -126,6 +127,7 @@ export default class Notepad {
   persist() {
     this.pending = false;
     if (checking() || this.closed || !shared(APP)) return;
+    let size = 0;
     setShared(DRAFT, {
       index: this.index,
       wrap: this.wrap,
@@ -134,9 +136,12 @@ export default class Notepad {
       // stands says so with `same` rather than holding its text a second time in `saved`.
       tabs: this.tabs.map((t) => {
         const text = t.input.value();
+        size += text.length;
         return { name: t.name, path: t.path, ...(t.saved === text ? { same: true } : { saved: t.saved }), text, range: t.input.selected_range() };
       }),
     });
+    // Each time all of it goes through shared.json and every mod draws again: 500,000 characters wait 5 s.
+    this.wait = size / 35_000;
   }
 
   // Gives the keyboard to the text, or to the dialog over it.

@@ -125,6 +125,25 @@ test("a tab that is dragged while another comes to the front takes no tab's plac
   assert.equal(order(), "BCA");
 });
 
+test("the draft is written as one types, a very big one less often", async () => {
+  let writes = 0;
+  const set = host.shared.set;
+  host.shared.set = function (key, value) { writes += key === "desk98.recovery"; return set.call(this, key, value); };
+  const tenSeconds = async (text) => {
+    type(text);
+    await host.advance(10_000); // what the last one still owes
+    writes = 0;
+    for (let i = 0; i < 20; i++) { pad.tab().input.emit("change", host.cx); await host.advance(500); }
+    return writes;
+  };
+  assert.equal(await tenSeconds("a note"), 20);
+  const big = await tenSeconds("x".repeat(500_000));
+  assert.ok(big >= 1 && big <= 3, `${big} times`);
+  pad.tab().input.emit("change", host.cx);
+  pad.cleanup();
+  assert.equal(host.shared.get("desk98.recovery").tabs[0].text.length, 500_000, "closing writes it at once");
+});
+
 // ---- the window's size and place
 
 const ROOM = { zoom: 1, w: 1440, h: 846 }, px = (n) => n;
