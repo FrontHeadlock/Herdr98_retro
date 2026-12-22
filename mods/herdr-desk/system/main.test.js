@@ -3,7 +3,7 @@
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { Host, loadDefault, flush, jsonResult, layoutWith } from "../../../tools/test-support/host-harness.js";
+import { Host, loadDefault, flush, jsonResult, layoutWith, node, texts } from "../../../tools/test-support/host-harness.js";
 
 const systemMain = fileURLToPath(new URL("./main.js", import.meta.url));
 const host = new Host();
@@ -34,16 +34,6 @@ beforeEach(() => {
 
 afterEach(() => host.restoreGlobals());
 
-function texts(tree) {
-  if (typeof tree === "string") return [tree];
-  return tree?.elements?.flatMap(texts) ?? [];
-}
-function node(tree, id) {
-  if (!tree || typeof tree !== "object") return null;
-  if (tree.attrs?.id === id) return tree;
-  for (const el of tree.elements ?? []) { const found = node(el, id); if (found) return found; }
-  return null;
-}
 const jobs = (c) => c.raw.args.at(-1);
 const runs = (kind) => host.calls.filter((c) => c.raw.command === "/usr/bin/python3" && (kind === "ping" ? jobs(c) === "ping" : jobs(c) !== "ping"));
 const shown = (view) => texts(view.render(host.cx));

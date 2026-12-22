@@ -4,7 +4,7 @@ import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import {
-  Host, loadDefault, flush, jsonResult, layoutWith, LOCAL_JSON, HOME, parentDir, VISIBLE_MS,
+  Host, loadDefault, flush, jsonResult, layoutWith, texts, LOCAL_JSON, HOME, parentDir, VISIBLE_MS,
 } from "../../../tools/test-support/host-harness.js";
 
 const usageMain = fileURLToPath(new URL("./main.js", import.meta.url));
@@ -217,11 +217,6 @@ test("the usage panel does not call notify --json", async () => {
   await host.advance(60000);
   assert.equal(host.count("notify"), 0, "toast polling belongs to tabs; the panel must not schedule notify --json");
 });
-
-function texts(tree) {
-  if (typeof tree === "string") return [tree];
-  return tree?.elements?.flatMap(texts) ?? [];
-}
 
 async function renderCodex(overrides = {}) {
   const home = `${HOME}/.codex`;

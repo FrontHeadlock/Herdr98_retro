@@ -5,7 +5,7 @@
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { Host, loadDefault, flush, jsonResult, LOCAL_JSON, HOME, VISIBLE_MS } from "../../../tools/test-support/host-harness.js";
+import { Host, loadDefault, flush, jsonResult, node, texts, LOCAL_JSON, HOME, VISIBLE_MS } from "../../../tools/test-support/host-harness.js";
 
 const usageMain = fileURLToPath(new URL("./main.js", import.meta.url));
 const host = new Host();
@@ -29,16 +29,6 @@ beforeEach(() => {
 afterEach(() => host.restoreGlobals());
 
 const python = () => host.calls.filter((c) => c.raw.command === "/usr/bin/python3");
-function texts(tree) {
-  if (typeof tree === "string") return [tree];
-  return tree?.elements?.flatMap(texts) ?? [];
-}
-function node(tree, id) {
-  if (!tree || typeof tree !== "object") return null;
-  if (tree.attrs?.id === id) return tree;
-  for (const el of tree.elements ?? []) { const found = node(el, id); if (found) return found; }
-  return null;
-}
 async function start() {
   const view = new Usage();
   view.init({}, host.cx);
