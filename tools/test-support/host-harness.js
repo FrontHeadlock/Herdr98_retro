@@ -34,9 +34,7 @@ export const DEBOUNCE_MS = 3000;
 export const LOCAL_JSON = `${APP_HOME}/mods/herdr-tools/usage/local.json`;
 
 const ORIGINALS = {
-  now: Date.now,
-  toLocaleDateString: Date.prototype.toLocaleDateString,
-  toLocaleTimeString: Date.prototype.toLocaleTimeString,
+  Date,
   localStorage: Object.prototype.hasOwnProperty.call(globalThis, "localStorage")
     ? globalThis.localStorage
     : undefined,
@@ -274,7 +272,12 @@ export class Host {
   }
 
   installGlobals() {
-    Date.now = () => this.now;
+    // The host's clock, for `new Date()` as for Date.now(): a test must not depend on the day it runs.
+    const host = this;
+    globalThis.Date = class extends ORIGINALS.Date {
+      constructor(...args) { super(...(args.length ? args : [host.now])); }
+      static now() { return host.now; }
+    };
     Date.prototype.toLocaleDateString = quickjsDate;
     Date.prototype.toLocaleTimeString = quickjsTime;
     globalThis.localStorage = this.storage;
@@ -283,9 +286,7 @@ export class Host {
   }
 
   restoreGlobals() {
-    Date.now = ORIGINALS.now;
-    Date.prototype.toLocaleDateString = ORIGINALS.toLocaleDateString;
-    Date.prototype.toLocaleTimeString = ORIGINALS.toLocaleTimeString;
+    globalThis.Date = ORIGINALS.Date;
     if (ORIGINALS.hadLocalStorage) globalThis.localStorage = ORIGINALS.localStorage;
     else delete globalThis.localStorage;
     delete globalThis.window;
