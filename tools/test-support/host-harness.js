@@ -13,12 +13,18 @@
 // its unprefixed name. layout.select, layout.show, and layout.hide update
 // the raw layout tree.
 import vm from "node:vm";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
+// What Herdr really has, by name (tools/herdr-api.mjs). A stand-in that took any method would hide a misspelled one.
+export const API = JSON.parse(readFileSync(new URL("./herdr-api.json", import.meta.url), "utf8"));
+const METHODS = new Set(API.methods);
+function known(method) {
+  if (typeof method === "string" && !METHODS.has(method)) throw new TypeError(`Herdr has no method ${method}(): see tools/herdr-api.mjs`);
+}
 
 export const HOME = "/home/user-1";
 const APP_HOME = "/herdr-app";
@@ -88,6 +94,7 @@ function chain() {
     get(target, prop) {
       if (prop === "then") return undefined;
       if (Object.hasOwn(target, prop)) return target[prop];
+      known(prop);
       return (value, action) => {
         if (prop === "map") return value(proxy);
         if (prop === "when") {
@@ -122,6 +129,7 @@ function quickjsTime() { return `${two(this.getHours() % 12 || 12)}:${two(this.g
 // and attrs.args say which builder made it (Background.pattern_slash("#000080", 1, 4)).
 const builders = () => new Proxy(function () {}, {
   get: (_t, prop) => (prop === "then" ? undefined : (...args) => {
+    known(prop);
     const el = args.filter((a) => typeof a === "string").reduce((e, a) => e.child(a), chain());
     el.attrs.builder = prop;
     el.attrs.args = args;
@@ -154,7 +162,13 @@ function stateClass() {
         on: (name, fn) => { listeners.set(name, fn); },
         emit: (name, cx) => listeners.get(name)?.(value, cx),
       };
-      return new Proxy(state, { get: (t, prop) => (prop in t ? t[prop] : prop === "then" ? undefined : () => undefined) });
+      return new Proxy(state, {
+        get: (t, prop) => {
+          if (prop in t || prop === "then") return t[prop];
+          known(prop);
+          return () => undefined;
+        },
+      });
     },
   };
 }
