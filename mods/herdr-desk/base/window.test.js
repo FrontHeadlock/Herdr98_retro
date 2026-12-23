@@ -49,3 +49,23 @@ test("a mod's pane closes at once: no program ends with it", async () => {
     assert.deepEqual([host.runs, host.overlays], [[{ name: "pane.close", args: { pane: "p2" } }], []], way);
   }
 });
+
+test("a terminal's pane asks first: Enter is No, and only Yes closes it", async () => {
+  for (const [way, close] of Object.entries(WAYS)) {
+    Object.assign(host, { runs: [], overlays: [] });
+    await close("p1");
+    assert.deepEqual([host.runs, host.overlays.map((o) => o.props.title)], [[], ["Close Terminal"]], way);
+    const question = await openedLast();
+    question.part.role.key({ key: "enter", modifiers: {} }, host.cx);
+    assert.deepEqual(host.runs, [], way);
+    click(question, "dlg-b0~btn");
+    assert.deepEqual(host.runs, [{ name: "pane.close", args: { pane: "p1" } }], way);
+  }
+});
+
+test("a double click on the x asks once", async () => {
+  const bar = await titleBar("p1");
+  click(bar, "pw-p1-close~btn");
+  click(bar, "pw-p1-close~btn", 2);
+  assert.equal(host.overlays.length, 1);
+});
