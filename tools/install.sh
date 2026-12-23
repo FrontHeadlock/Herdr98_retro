@@ -95,7 +95,7 @@ cp "$WORK/record" "$RECORD" || exit 1
 if [ "$WRITE" = 1 ]; then
   cat "$WORK/new" "$WORK/changed" > "$WORK/copy"
   while IFS= read -r f; do
-    if ! mkdir -p "$APP/$(dirname "$f")" || ! cp "$ROOT/$f" "$APP/$f"; then stop "$f could not be copied. What was replaced is in $BACKUP"; fi
+    if ! mkdir -p "$APP/$(dirname "$f")" || ! cp "$ROOT/$f" "$APP/$f"; then stop "$f could not be copied, so not all of the layout is in place. Put that right and run this again. What was replaced is in $BACKUP"; fi
   done < "$WORK/copy"
   if [ "$KEYS" = 1 ]; then
     said=$("$PY" -I "$ROOT/tools/keys.py" add "$APP/keys.json" "$ROOT/keys.json" --write) || say "$said. Add the section \"layout:$NAME\" of $ROOT/keys.json by hand."
@@ -114,6 +114,6 @@ STATUS=0
 if command -v herdr-app >/dev/null 2>&1; then
   for m in $MODS; do herdr-app check "$APP/$m" || { STATUS=1; say "herdr-app check failed for $m"; }; done
 fi
+[ "$STATUS" = 0 ] || exit 1
 say "Next: restart Herdr if fonts were built (they load when it starts), then switch to the layout:"
 say "  herdr-app do layout.switch '{\"name\":\"$NAME\"}'"
-exit $STATUS

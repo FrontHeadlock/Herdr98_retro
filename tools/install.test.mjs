@@ -152,10 +152,11 @@ test("a keys.json that cannot be written is said, and does not stop the rest", (
   assert.ok(!has(app, "mods/herdr-desk/main.js") && has(app, "keys.json"));
 });
 
-test("an install that stops half way can be taken out again", () => {
+test("an install that stops half way says to run it again, and can be taken out again", () => {
   put(app, "mods/herdr-tools/usage", "a file where a folder has to be");
-  const was = everything(app);
-  assert.equal(install().code, 1);
+  const was = everything(app), stopped = install();
+  assert.equal(stopped.code, 1);
+  assert.match(stopped.out, /run this again/);
   assert.ok(has(app, "mods/herdr-desk/main.js"));
   const r = uninstall();
   assert.equal(r.code, 0, r.out);
@@ -219,11 +220,12 @@ test("a Mac without the Command Line Tools: it says so and does not run Apple's 
   if (has("/usr/bin", "python3")) { assert.equal(get(app, "keys.json"), KEYS); assert.match(r.out, /by hand/); }
 });
 
-test("a mod that herdr-app check refuses is said, and the exit code tells", () => {
+test("a mod that herdr-app check refuses is said, the exit code tells, and the layout is not offered", () => {
   program("herdr-app", "exit 1");
   const r = install();
   assert.equal(r.code, 1);
   assert.match(r.out, /check failed for mods\/herdr-desk/);
+  assert.doesNotMatch(r.out, /layout\.switch/);
 });
 
 test("another layout that uses the same mods is named, before it changes and before it breaks", () => {
