@@ -1,5 +1,5 @@
 # Claude reviews a pull request when it is opened, reopened or taken out of draft, and comments on the lines.
-# It reviews each pull request once: ask again with a comment (claude.yml).
+# It does not review what is pushed later: ask again with a comment (claude.yml).
 # Signs in with the owner's Claude subscription: the secret CLAUDE_CODE_OAUTH_TOKEN, made by `claude setup-token`.
 # GitHub gives no secrets to pull requests from forks: those are not reviewed here.
 name: claude-code-review
@@ -24,7 +24,22 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
-          plugins: code-review@claude-plugins-official
-          prompt: /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
-          claude_args: --allowedTools "mcp__github_inline_comment__create_inline_comment"
+          # Not the code-review plugin: it leaves out older bugs and bugs that need a certain state, as most here are.
+          prompt: |
+            Review pull request ${{ github.event.pull_request.number }} of ${{ github.repository }} for bugs that would hurt the person who uses it.
+            The repository is a desktop layout for Herdr: JavaScript mods that draw a Windows 98 desktop around terminals
+            in which coding agents work, used by one person all day. The pull request is checked out here.
+
+            Read the diff (`gh pr diff`), and for each changed function also the code that calls it and the code it calls.
+            An old bug counts when this change touches that code or gives a new way to reach it.
+            Follow what happens over time: later clicks and keys, answers that come late or not at all, things that
+            change while a window is open.
+            Worst first: something is ended, deleted, overwritten or sent that the person did not mean; then wrong
+            results; then work repeated for nothing.
+            Report a problem only with the steps that lead to it, what happens and what should happen. At most ten.
+            No style and no missing tests: the tests run on their own.
+
+            Put each problem on its line with mcp__github_inline_comment__create_inline_comment (confirmed: true).
+            GitHub takes no comment on a line outside the diff: those problems go in the last comment, with file and line.
+            End with that one comment (`gh pr comment`): what you followed, and what you found or that you found nothing.
+          claude_args: --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
