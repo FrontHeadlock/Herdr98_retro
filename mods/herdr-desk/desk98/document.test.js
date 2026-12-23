@@ -39,6 +39,32 @@ test("Source shows any document in a fence longer than its own, and follows the 
   await flush();
 });
 
+test("a read that does not answer is said, and Refresh asks again", async (t) => {
+  const answers = [];
+  t.mock.method(host, "readTextFile", () => new Promise((resolve) => { answers.push(resolve); }));
+  host.shared.set("desk98.docs", { t1: { path: "/srv/a.md", on: "box", split: false } });
+  const { view, draw } = open();
+  await draw();
+  answers[0]("the first text");
+  await flush();
+  await host.advance(2500);
+  assert.equal(answers.length, 2);
+  assert.ok(texts(await draw()).includes("/srv/a.md"), "a read may take a moment");
+  await host.advance(20_000);
+  assert.equal(answers.length, 2, "one read at a time, however long it takes");
+  assert.ok(texts(await draw()).includes("No answer yet: /srv/a.md"));
+  node(await draw(), "dv-refresh~btn").attrs.on_click({}, host.cx);
+  await flush();
+  answers[2]("the new text");
+  await flush();
+  answers[1]("the old text");
+  await host.advance(500);
+  const shown = texts(await draw());
+  assert.ok(shown.includes("the new text") && shown.includes("/srv/a.md"), shown.join(" | "));
+  await view.close(host.cx);
+  await flush();
+});
+
 test("a document that does not answer holds up only itself", async (t) => {
   let answer;
   t.mock.method(host, "readTextFile", (path) => path === FILE ? "the next one" : new Promise((resolve) => { answer = resolve; }));

@@ -14,7 +14,7 @@ import { C, unit, root, win, button, field, well, icon, own, bevel } from "../ba
 import { findBlock } from "../w98.js";
 
 const DOCS = "desk98.docs", MAIN = "main", VIEW = "markdown-viewer", DIFF = "git-diff";
-const LOCAL_MS = 3000, REMOTE_MS = 1600, TICK_MS = 500, MOST_HITS = 500;
+const LOCAL_MS = 3000, REMOTE_MS = 1600, TICK_MS = 500, LATE_MS = 3000, MOST_HITS = 500;
 
 const activeTab = () => spaces().find((s) => s.active)?.tabs.find((t) => t.active)?.id ?? null;
 const docOf = (tab) => (tab ? (shared(DOCS)?.[tab] ?? null) : null);
@@ -68,7 +68,8 @@ export default class Viewer {
     this.findState = InputState.new({ value: "" });
     this.findState.on("change", (_, c) => c.notify());
     this.findState.on("submit", (_, c) => c.notify());
-    // target: the document shown, { key, tab, path, on, reading }; text: what was read of it, null until then;
+    // target: the document shown, { key, tab, path, on, reading }; reading: the read that is out, { since }; late: it
+    // has not answered for LATE_MS; text: what was read of the document, null until then;
     // fenced: that text for the Source view, kept while it stays, as making it goes through all of it.
     this.target = null;
     this.text = null;
@@ -93,7 +94,7 @@ export default class Viewer {
     if (key === (this.target?.key ?? null)) return;
     this.cleanup();
     if (key) this.target = { key, tab, path: doc.path, on: doc.on ?? null };
-    Object.assign(this, { text: null, fenced: null, error: "", notice: "", selection: null, source: false, finding: false, codes: null, last: 0, dirty: true });
+    Object.assign(this, { text: null, fenced: null, error: "", notice: "", selection: null, source: false, finding: false, codes: null, last: 0, dirty: true, late: false });
     this.findState.set_value("");
     if (this.target && !this.target.on) this.startWatch(cx, this.target);
   }
@@ -116,15 +117,23 @@ export default class Viewer {
   }
 
   tick(cx) {
-    if (!this.target || appWindow()?.visible === false) return;
-    const every = this.target.on ? REMOTE_MS : LOCAL_MS;
+    const target = this.target;
+    if (!target || appWindow()?.visible === false) return;
+    const late = Boolean(target.reading) && Date.now() - target.reading.since >= LATE_MS;
+    if (late !== this.late) {
+      this.late = late;
+      cx.notify();
+    }
+    const every = target.on ? REMOTE_MS : LOCAL_MS;
     if (this.dirty || Date.now() - this.last >= every) this.read(cx);
   }
 
-  read(cx) {
+  // again: Refresh, which does not wait for a read that is out.
+  read(cx, again = false) {
     const target = this.target;
-    if (!target || target.reading) return;
-    target.reading = true; // kept on the document: one that does not answer holds up only itself
+    if (!target || (target.reading && !again)) return;
+    const reading = { since: Date.now() };
+    target.reading = reading; // kept on the document: one that does not answer holds up only itself
     this.dirty = false;
     cx.spawn(async (c) => {
       let text = null, error = "";
@@ -134,7 +143,8 @@ export default class Viewer {
       } catch (e) {
         error = String(e);
       }
-      target.reading = false;
+      if (target.reading !== reading) return; // Refresh asked again since
+      target.reading = null;
       this.last = Date.now();
       if (this.target !== target || (text === this.text && error === this.error)) return;
       if (text !== null) Object.assign(this, { text, fenced: null });
@@ -187,7 +197,7 @@ export default class Viewer {
       controls: [["close", () => setDoc(target.tab, null), "Close document"]],
       menu: own(v_flex().child(this.toolbar(u)).child(tools)),
       body: v_flex().size_full().min_h(0).px(u(2)).child(paper.flex_1().min_h(0)),
-      status: own(well(u, div().truncate().child(this.notice || this.error || target.path)).h(u(20)).flex_none()),
+      status: own(well(u, div().truncate().child(this.late ? `No answer yet: ${target.path}` : this.notice || this.error || target.path)).h(u(20)).flex_none()),
     }).size_full()));
   }
 
@@ -201,7 +211,7 @@ export default class Viewer {
       .child(tool("preview", "Preview", () => { this.source = false; }, !this.source))
       .child(tool("source", "Source", () => { this.source = true; }, this.source))
       .child(tool("split", doc.split ? "Full" : "Split", () => setDoc(tab, { ...doc, split: !doc.split })))
-      .child(tool("refresh", "Refresh", (c) => { this.notice = ""; this.read(c); }))
+      .child(tool("refresh", "Refresh", (c) => { this.notice = ""; this.read(c, true); }))
       .child(tool("find", "Find", (c) => this.toggleFind(c), this.finding))
       .child(tool("copy", "Copy", (c) => this.copyShown(c)))
       .child(tool("code", "Copy Code", () => { this.codes = this.codes ? null : codeBlocks(this.text ?? ""); }, Boolean(this.codes)));
