@@ -1,4 +1,4 @@
-"""Builds Herdr98_retro's two fonts on this Mac from their original fonts in fonts-src/:
+"""Builds Herdr98_retro's two fonts on this Mac from their original fonts (Latin: mods/herdr-desk/fonts/, Korean: fonts-src/):
 
   Herdr98 Sans (Regular, Bold)  the panels and menus: Pixelated MS Sans Serif + Galmuri11's Hangul
   Herdr98 VGA                   the terminals:        PxPlus IBM VGA 8x16 + NeoDunggeunmo's Hangul
@@ -9,7 +9,9 @@ PxPlus: 100). Herdr98 Sans keeps the 2,350 Hangul syllables of KS X 1001 and no 
 comes from the system's font. This keeps it small, since Herdr holds every font file in memory twice.
 
 The originals are under licenses that cannot be met by one merged file shipped together (CC BY-SA and the SIL
-OFL), so the repository holds only the originals and each Mac builds its own copy with this script:
+OFL), so the repository holds only the originals and each Mac builds its own copy with this script. A Latin
+original the repository does not have is taken from the person's own Herdr: its win98 mod brings the same three
+(<Herdr's home>/mods/win98/fonts), and so does a copy of this layout that was installed with them.
 
   uv run --with fonttools python tools/build-fonts.py            # into ~/.config/herdr-app/fonts
   uv run --with fonttools python tools/build-fonts.py --out DIR  # somewhere else
@@ -17,14 +19,19 @@ OFL), so the repository holds only the originals and each Mac builds its own cop
 Restart Herdr afterwards: fonts load when it starts.
 """
 import argparse, logging, os, sys
-from fontTools.ttLib import TTFont
-from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.pens.transformPen import TransformPen
-from fontTools.pens.recordingPen import DecomposingRecordingPen
-from fontTools import subset
+try:
+    from fontTools.ttLib import TTFont
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools import subset
+except ImportError:  # said in main(), after the originals are checked
+    TTFont = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HOME = os.environ.get("HERDR_APP_HOME") or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "herdr-app")
 LATIN = os.path.join(ROOT, "mods", "herdr-desk", "fonts")
+LATIN_ELSEWHERE = [os.path.join(HOME, "mods", "herdr-desk", "fonts"), os.path.join(HOME, "mods", "win98", "fonts")]
 KOREAN = os.path.join(ROOT, "fonts-src")
 
 # (output file, family, style, Latin original, Korean original, scale, keep only KS X 1001 Hangul)
@@ -33,6 +40,14 @@ FONTS = [
     ("Herdr98Sans-Bold.ttf", "Herdr98 Sans", "Bold", "PixelatedMSSansSerif-Bold.ttf", "Galmuri11-Bold.ttf", 2048 / 1100, True),
     ("Herdr98VGA-Regular.ttf", "Herdr98 VGA", "Regular", "PxPlus_IBM_VGA_8x16.ttf", "neodgm.ttf", 1600 / 1024, False),
 ]
+
+
+def latin(name):
+    """Where a Latin original is: here, else in the person's Herdr; the repository's path when it is nowhere."""
+    for folder in [LATIN, *LATIN_ELSEWHERE]:
+        if os.path.isfile(os.path.join(folder, name)):
+            return os.path.join(folder, name)
+    return os.path.join(LATIN, name)
 
 
 def ks_hangul():
@@ -47,7 +62,7 @@ def ks_hangul():
 
 
 def merge(out, family, style, latin_file, korean_file, scale, ks_only):
-    base, kor = TTFont(os.path.join(LATIN, latin_file)), TTFont(os.path.join(KOREAN, korean_file))
+    base, kor = TTFont(latin(latin_file)), TTFont(os.path.join(KOREAN, korean_file))
     bcmap, kcmap = base.getBestCmap(), kor.getBestCmap()
     kglyphs, glyf, hmtx = kor.getGlyphSet(), base["glyf"], base["hmtx"]
     order, added = list(base.getGlyphOrder()), {}
@@ -97,14 +112,40 @@ def merge(out, family, style, latin_file, korean_file, scale, ks_only):
     return len(base.getBestCmap())
 
 
+def missing_originals():
+    """The original fonts FONTS names that are not there, as paths from the repository's root, each once."""
+    out = []
+    for _out, _family, _style, latin_file, korean_file, _scale, _ks in FONTS:
+        for path in (latin(latin_file), os.path.join(KOREAN, korean_file)):
+            if not os.path.isfile(path) and os.path.relpath(path, ROOT) not in out:
+                out.append(os.path.relpath(path, ROOT))
+    return out
+
+
 def main():
     logging.getLogger("fontTools.subset").setLevel(logging.ERROR)  # "FFTM NOT subset": a FontForge timestamp, dropped
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--out", default=os.path.join(os.environ.get("HERDR_APP_HOME", os.path.expanduser("~/.config/herdr-app")), "fonts"))
+    p.add_argument("--out", default=os.path.join(HOME, "fonts"))
     a = p.parse_args()
+    # Checked before anything is written: a half-built set of fonts is worse than none.
+    missing = missing_originals()
+    if missing:
+        print(f"build-fonts: {len(missing)} original font{'' if len(missing) == 1 else 's'} missing, nothing was built:", file=sys.stderr)
+        for path in missing:
+            print(f"  {path}", file=sys.stderr)
+        print("Put each file at the path shown, then run this again. Herdr's own win98 mod brings the Latin ones: they are "
+              f"looked for in {LATIN_ELSEWHERE[-1]} too. The README's font section says where each font comes from.", file=sys.stderr)
+        return 1
+    if TTFont is None:
+        print("build-fonts: fontTools is not installed. Run it through uv, which fetches it:\n"
+              "  uv run --with fonttools python tools/build-fonts.py", file=sys.stderr)
+        return 1
     os.makedirs(a.out, exist_ok=True)
-    for out, family, style, latin, korean, scale, ks in FONTS:
-        n = merge(os.path.join(a.out, out), family, style, latin, korean, scale, ks)
+    taken = sorted({os.path.dirname(latin(f[3])) for f in FONTS} - {LATIN})
+    if taken:
+        print(f"Latin originals from {', '.join(taken)}")
+    for out, family, style, latin_file, korean_file, scale, ks in FONTS:
+        n = merge(os.path.join(a.out, out), family, style, latin_file, korean_file, scale, ks)
         print(f"{out}: {n} characters -> {os.path.join(a.out, out)}")
     print("Restart Herdr to load them.")
 

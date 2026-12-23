@@ -66,7 +66,7 @@ test("launch does not share the agent's argv", () => {
 test("summary", () => {
   assert.equal(summary({ agent: claude, folder: "/Users/me/app", place: "tab", background: true }, "Home", H), "Claude Code in ~/app, a new tab in Home, in the background");
   assert.equal(summary({ agent: claude, folder: "/repo", place: "space", name: "api" }, "Home", H), 'Claude Code in /repo, a new space "api"');
-  assert.equal(summary({ agent: claude, folder: "/repo", place: "tab" }, "Home", H, { tab: "window", space: "folder" }), "Claude Code in /repo, a new window in Home");
+  assert.equal(summary({ agent: claude, folder: "/repo", place: "tab" }, "Home", H), "Claude Code in /repo, a new tab in Home");
 });
 
 // ---- several agents, worktrees, limits
@@ -111,7 +111,7 @@ test("summaryAll", () => {
   assert.equal(summaryAll({ agents: [cl], folder: "/Users/me/app", place: "tab" }, "Home", H), "Claude Code in ~/app, a new tab in Home");
   assert.equal(summaryAll({ agents: [cl, cx], folder: "/repo", place: "tab", background: true }, "Home", H), "Claude Code and Codex in /repo, a new tab each in Home, in the background");
   assert.equal(summaryAll({ agents: [cl, cx], folder: "/repo", place: "space", name: "cmp" }, "Home", H), 'Claude Code and Codex in /repo, together in a new space "cmp"');
-  assert.equal(summaryAll({ agents: [cl, cx], folder: "/repo", place: "space", worktree: {} }, "Home", H, { tab: "window", space: "folder" }), "Claude Code and Codex each in a new worktree, a new folder each");
+  assert.equal(summaryAll({ agents: [cl, cx], folder: "/repo", place: "space", worktree: {} }, "Home", H), "Claude Code and Codex each in a new worktree, a new space each");
   assert.equal(summaryAll({ agents: [cl], folder: "/repo", place: "tab", worktree: {} }, "Home", H), "Claude Code in a new worktree, a new tab in Home");
 });
 

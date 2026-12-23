@@ -12,10 +12,9 @@ import { groups, commitText } from "./git.js";
 import { writer } from "./write.js";
 
 const git = writer(exec);
-const GREEN = "#006000";
 const keyOf = (s) => (s ? JSON.stringify([s.on ?? null, s.root]) : null);
 
-// A 7 px plus or minus, drawn: the same in both skins and on a selected row.
+// A 7 px plus or minus, drawn: the same on a selected row.
 const sign = (u, minus) => div().relative().flex_none().w(u(7)).h(u(7))
   .child(div().absolute().left(0).top(u(3)).w(u(7)).h(u(1)).bg(C.text))
   .when(!minus, (e) => e.child(div().absolute().left(u(3)).top(0).w(u(1)).h(u(7)).bg(C.text)));
@@ -80,7 +79,7 @@ export class ChangesView {
   render(u, s, o) {
     const list = v_flex().id(`git-files-${s?.root ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar();
     if (!s) {
-      if (o.note) list.child(div().p(u(6)).text_color(C.gray).child(o.note));
+      if (o.note) list.child(div().p(u(6)).text_color(C.dim).child(o.note));
       return [field(u, list, { pad: [1, 1] }).flex_1().min_h(0)];
     }
     const files = s.files, g = groups(files), conflicts = files.filter((f) => f.conflict).length, off = this.busy;
@@ -89,12 +88,12 @@ export class ChangesView {
     const head = (label, n, action) => h_flex().flex_none().h(u(20)).px(u(3)).gap(u(4)).items_center().border_b(u(1)).border_color(C.light)
       .child(div().flex_1().min_w(0).truncate().font_weight(700).child(`${label} (${n})`)).child(action);
 
-    if (!files.length) list.child(div().p(u(6)).text_color(C.gray).child("No changes: the working tree matches HEAD."));
+    if (!files.length) list.child(div().p(u(6)).text_color(C.dim).child("No changes: the working tree matches HEAD."));
     else {
       let left = o.most;
       list.child(head("Staged", g.staged.length, small("git-unstage-all", "Unstage all", "Take every file out of the next commit (the files are not touched)",
         (c) => this.run(c, () => git.unstageAll(s.root, s.on, s.hasHead), o.refresh), !g.staged.length || conflicts > 0)));
-      if (!g.staged.length) list.child(div().flex_none().px(u(3)).py(u(3)).text_color(C.gray).child("Nothing staged. Press + on a file to put it in the next commit."));
+      if (!g.staged.length) list.child(div().flex_none().px(u(3)).py(u(3)).text_color(C.dim).child("Nothing staged. Press + on a file to put it in the next commit."));
       g.staged.slice(0, left).forEach((f, i) => list.child(o.row(f, `s${i}`,
         move(`git-un-${i}`, true, f.y !== " " ? "Unstage (it was changed again after it was staged)" : "Unstage: leave it out of the next commit", (c) => this.unstage(c, s, f, o.refresh)))));
       left -= Math.min(left, g.staged.length);
@@ -105,7 +104,7 @@ export class ChangesView {
           (c) => this.stage(c, s, f, o.refresh), f.conflict))));
       left -= Math.min(left, g.rest.length);
       const drawn = o.most - left, all = g.staged.length + g.rest.length + (s.total - files.length);
-      if (all > drawn) list.child(div().flex_none().p(u(4)).text_color(C.gray).child(`... and ${all - drawn} more`));
+      if (all > drawn) list.child(div().flex_none().p(u(4)).text_color(C.dim).child(`... and ${all - drawn} more`));
     }
 
     // ---- the message and the way to the confirm dialog
@@ -116,7 +115,7 @@ export class ChangesView {
       field(u, list, { pad: [1, 1] }).flex_1().min_h(0),
       field(u, Textarea.new(this.input).size_full().font_family(font()).text_size(u(11)).line_height(`${u(14)}px`).text_color(C.text).bg(C.white), { pad: 3 }).flex_none().h(u(56)),
       h_flex().flex_none().gap(u(4)).items_center()
-        .child(div().id("git-commit-say").flex_1().min_w(0).truncate().text_color(this.notice ? (this.failed ? C.warn : GREEN) : C.gray).tooltip(say).child(say))
+        .child(div().id("git-commit-say").flex_1().min_w(0).truncate().text_color(this.notice ? (this.failed ? C.warnText : C.okText) : C.dim).tooltip(say).child(say))
         .child(button(u, "git-commit", "Commit...", () => this.ask(s), { h: 22, pad: [0, 8], bold: true, disabled: Boolean(why),
           tooltip: why || `Commit ${g.staged.length} staged ${g.staged.length === 1 ? "file" : "files"} to ${s.branch.name || "HEAD"}: you are asked to confirm` }).flex_none()),
     ];

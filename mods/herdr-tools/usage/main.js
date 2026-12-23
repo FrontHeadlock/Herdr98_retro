@@ -1,106 +1,107 @@
 // Agent Usage for herdr-app: the herdr-agent-usage plugin's limits pane as a
-// panel in the right column (docs/design/herdr-app/SPEC.md).
+// panel in the right column (github.com/senna-lang/herdr-agent-usage, app/).
 //
 // Herdr98_retro: drawn with Win98 parts (w98.js) as the panel-body child `usage` of the
-// space-tools column (toasts are polled by desk-nav). Adds Claude's monthly spend
-// (`python3 -I ~/.claude/spend/spend.py --json`, optional: a failure only hides that
-// card) and a usage history (~/.config/agent-usage/history.json: a sample every minute,
-// 48 h detailed, then hourly up to 30 d) drawn as a 1h/6h/24h/7d/30d trend: % used of the
+// space-tools column. Adds Claude's monthly spend
+// (`python3 -I ~/.claude/spend/spend.py --json`: a person's own script, so it runs only
+// after its Spend option, shown when the script is there, is set to On; a failure only
+// hides that card) and a usage history (~/.config/agent-usage/history.json: a sample every minute,
+// 48 h detailed, then hourly up to 30 d; saved every 5 minutes and kept under 1 MiB,
+// ./history.js) drawn as a 1h/6h/24h/7d/30d trend: % used of the
 // window as a line, % used in each slot as bars, and the totals for the last hour, the
 // current window and the range. A rise nothing recorded (counted from the window's start)
-// is drawn lighter as an estimate (./trend.js).
+// is drawn hatched as an estimate (./trend.js).
 //
 // Data comes from the usagebar binary: `collect --format v1` for the panel
-// (docs/collect-json-v1.md). Toasts are polled by the always-shown tabs mod.
+// (its docs/collect-json-v1.md). The usage toasts are polled by the tab row, which
+// is always shown (mods/herdr-desk/nav); this panel only holds their Alerts option.
 // Collect runs every 15 s while the panel shows and every 60 s while hidden.
 // `watchFiles` are exact Claude cache files: the parent folder is watched and
 // a change counts only when that file's content changes. `watchDirs` are Codex
-// sessions trees. Paths come from local.json next to this file (written by
-// scripts/herdr-app-install.sh), else the defaults below.
+// sessions trees. Paths come from local.json next to this file (written by hand:
+// see the README), else the defaults below.
 // The pure data-to-display logic lives in ./model.js (tested with `node --test`).
 
-import { View, div, svg, image, PathBuilder } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, layout, settings } from "herdr";
-import { C, unit, bevel, button, radio, statusBar, page, win98Icon } from "../w98.js";
+import { exec, home, appHome, readTextFile, writeTextFile, watchFolder, agents, panes, shared, setShared, window as appWindow } from "herdr";
+import { C, unit, bevel, button, radio, statusBar, page, win98Icon, missing, findBlock } from "../w98.js";
 import {
-  hostIconSpec, bandColors, fillWidth, windowTagWidth, quotaWindowRows, openPanes, groupAccounts, groupName, accountTitle, hint, percentWord,
-  shareLine, accountShareLines, apiWindowParts, apiModelsText, noDataText, metaText, calloutParts, compactName, compactPlaceholder,
-  lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, errorText,
-  usagebarCommand,
+  hostIconSpec, quotaWindowRows, groupAccounts, groupName, accountKey, accountTitle, hint, percentWord,
+  shareLine, accountShareLines, apiWindowParts, apiModelsText, noDataText, metaText, compactName, compactPlaceholder,
+  lowCacheText, emptyStateTitle, quotaPolicyTitle, footerText, missingUsagebar, refusedText,
 } from "./model.js";
-import { RANGES, SLOTS, spanOf, slotLabel, usedPoints, usedBetween, slots as useSlots, line as useLine } from "./trend.js";
+import { LOCAL_JSON, usagebarPaths, usagebarCommand, openPanes } from "./usagebar.js";
+import { RANGES, trend } from "./trend.js";
+import { trendGraph } from "./graph.js";
+import { SAMPLE_MS as HISTORY_SAMPLE_MS, SAVE_MS as HISTORY_SAVE_MS, parse as readHistory, serialize as historyText } from "./history.js";
 
 const VISIBLE_MS = 15000;
 const HIDDEN_EVERY = 4; // ticks: 60 s while hidden
 const WATCH_DEBOUNCE_MS = 3000;
 
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
 function shown() {
-  const root = layout(), panel = find(root, "space-tools"), body = find(root, "panel-body");
-  return Boolean(panel && !panel.hidden && body?.active === "usage");
+  const panel = findBlock("space-tools");
+  return Boolean(panel) && !panel.hidden && findBlock("panel-body")?.active === "usage" && appWindow()?.visible !== false;
 }
 
 function parentDir(file) {
-  const i = Math.max(String(file).lastIndexOf("/"), String(file).lastIndexOf("\\"));
+  const i = String(file).lastIndexOf("/");
   return i <= 0 ? String(file) : String(file).slice(0, i);
 }
 // Every quota bar shows what is USED and its text what is LEFT, whichever way the report counts
 // (report.limitPercent "used" or "left"), so the bars read the same for every provider.
 function quotaUsed(report, w) {
-  const value = Number(w.displayPercent);
+  const value = parseFloat(w.displayPercent); // not Number(): a report without a percent (null, "") has no 0 %
   if (!Number.isFinite(value)) return 0;
   return Math.min(100, Math.max(0, report?.limitPercent === "used" ? value : 100 - value));
 }
 function quotaLeft(report, w) {
-  return Number.isFinite(Number(w.displayPercent)) ? `${(100 - quotaUsed(report, w)).toFixed(1)}% left` : "--";
+  return Number.isFinite(parseFloat(w.displayPercent)) ? `${(100 - quotaUsed(report, w)).toFixed(1)}% left` : "--";
 }
-// A thin meter (1 px frame, white, a solid fill) in place of the blocky Win98 progress bar.
-function usageMeter(u, used, o) {
-  const pct = Math.max(0, Math.min(100, used));
-  return h_flex().flex_1().min_w(0).h(u(o.h)).border(u(1)).border_color(C.gray).bg(C.white)
-    .child(div().h_full().w(`${pct.toFixed(1)}%`).bg(o.color ?? C.navy));
+/** A quota band's color as a fill, and as text: the fills are too pale to read on the face. */
+const FILL = { high: C.navy, mid: C.mid, low: C.warn }, INK = { high: C.navy, mid: C.midText, low: C.warnText };
+const card = (u, body) => bevel(u, "etched", body, { pad: [4, 6], bg: C.face });
+
+const SPEND_EVERY_MS = 5 * 60 * 1000;
+const spendScript = () => `${home()}/.claude/spend/spend.py`;
+
+// The quota window each account's graph shows, by account. What cannot be read starts over.
+function savedTags() {
+  try {
+    return JSON.parse(localStorage.getItem("graphTag")) ?? {};
+  } catch {
+    return {};
+  }
 }
-
-// The monospace face of the user's terminal, for tags and code.
-const monoFont = () => settings().font_family ?? "JetBrains Mono";
-
-// A minute apart, so a burst of use shows when it happened; 48 h of them, then one an hour.
-const HISTORY_SAMPLE_MS = 60 * 1000, DETAIL_MS = 48 * 3600 * 1000, KEEP_MS = 30 * 24 * 3600 * 1000;
-// Trend colors: bars a sample saw, bars estimated across a gap nothing recorded, and no record at all.
-const EST = "#9c9cd8", NONE = "#e4e4e4", GRID = "#d8d8d8";
-const canPaint = () => typeof window !== "undefined" && Boolean(window) && typeof window.paint_path === "function";
-const clock = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-const pctText = (v) => `${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1)}%`;
-const SPEND_EVERY_MS = 60 * 1000;
 
 export default class AgentUsage extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
-    this.report = null; this.error = null; this.busy = false; this.updatedAt = null;
+    this.report = null; this.error = null; this.missing = null; this.busy = false; this.updatedAt = null;
     this.all = localStorage.getItem("filter") === "all";
     this.compact = localStorage.getItem("view") === "compact";
-    this.watching = new Set(); this.watchedFiles = new Map(); this.fingerprints = new Map();
+    // watching: folder key -> { pending: the watchFolder call under way } of the loop that follows it;
+    // watchedFiles: parent folder -> its cache files; fingerprints: cache file -> the content last seen.
+    this.watching = new Map(); this.watchedFiles = new Map(); this.fingerprints = new Map();
     this.lastWatchRefresh = 0; this.watchTrailing = false; this.watchDeadline = 0;
     this.generation = 0; this.rerun = false; this.tick = 0;
-    this.paths = { binary: `${home()}/.local/bin/usagebar`, configDir: `${home()}/.config/agent-usage` };
+    this.paths = usagebarPaths(home(), null).paths;
+    this.configNote = ""; // what local.json held that was not taken
     this.range = localStorage.getItem("range") ?? "6h";
-    this.graphTag = JSON.parse(localStorage.getItem("graphTag") ?? "{}");
+    this.graphTag = savedTags();
+    this.trends = new Map(); // account -> what its graph shows, and what that was worked out from
     this.history = null; this.spend = null; this.spendAt = 0; this.spendBusy = false;
-    cx.spawn(async (cx) => { await this.loadHistory(); this.loadSpend(cx); });
+    // historyDirty: samples the file does not hold yet; historySavedAt: when it was last written.
+    this.historyDirty = false; this.historySavedAt = 0; this.historySaving = null;
+    // spendThere: the script exists (the Spend option shows); spendOn: the person said to run it.
+    this.spendThere = false; this.spendOn = localStorage.getItem("spend") === "on";
     cx.spawn(async (cx) => {
-      try {
-        const local = JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`)) ?? "{}");
-        this.paths = { ...this.paths, ...local };
-      } catch { /* defaults */ }
+      const { paths, refused } = usagebarPaths(home(), await readTextFile(`${appHome()}/${LOCAL_JSON}`).catch(() => null));
+      this.paths = paths; this.configNote = refusedText(refused);
+      // After the paths are known: the history is in the folder local.json names, not always the default one.
+      await this.loadHistory();
+      this.loadSpend(cx);
       this.refresh(cx);
     });
     cx.timer.every(VISIBLE_MS, (cx) => {
@@ -112,11 +113,6 @@ export default class AgentUsage extends View {
     cx.timer.every(WATCH_DEBOUNCE_MS, (cx) => this.pumpWatch(cx));
   }
 
-  usagebar(args) {
-    const { command, args: argv } = usagebarCommand(this.paths, args);
-    return exec(command, argv);
-  }
-
   // A filter change invalidates a collect. A slow same-selection refresh still
   // publishes, then the single queued rerun runs from finally.
   refresh(cx) {
@@ -126,20 +122,23 @@ export default class AgentUsage extends View {
     const wantAll = this.all;
     const panesArg = JSON.stringify(openPanes(agents(), panes()));
     cx.spawn(async (cx) => {
-      let stale = () => token !== this.generation || wantAll !== this.all;
+      const stale = () => token !== this.generation || wantAll !== this.all;
       try {
-        const r = await this.usagebar(["collect", "--format", "v1", ...(wantAll ? ["--all"] : []), "--panes", panesArg]);
+        const r = await exec(...usagebarCommand(this.paths, ["collect", "--format", "v1", ...(wantAll ? ["--all"] : []), "--panes", panesArg]));
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `usagebar exited ${r.code}`);
         const report = JSON.parse(r.stdout);
-        if (report.version !== 1) throw new Error(`unsupported usagebar report version ${report.version}`);
+        if (report?.version !== 1) throw new Error(`unsupported usagebar report version ${report?.version}`);
+        if (!Array.isArray(report.providers ?? [])) throw new Error("usagebar's report has no list of providers");
         if (stale()) return;
-        this.report = report; this.error = null; this.updatedAt = Date.now();
+        this.report = report; this.error = null; this.missing = null; this.updatedAt = Date.now();
         this.watch(report, cx);
         this.record(report);
         if (Date.now() - this.spendAt >= SPEND_EVERY_MS) this.loadSpend(cx);
       } catch (e) {
         if (stale()) return;
-        this.error = errorText(e?.message ?? e, this.paths.binary, home());
+        // Not installed is said as that, in place of the list; anything else is an error in its own words.
+        this.missing = missingUsagebar(e?.message ?? e, this.paths.binary, home());
+        this.error = this.missing ? null : String(e?.message ?? e);
       } finally {
         this.busy = false;
         if (this.rerun) this.refresh(cx);
@@ -173,53 +172,70 @@ export default class AgentUsage extends View {
     this.refresh(cx);
   }
 
-  // Parent folders of exact cache files, plus Codex sessions trees.
-  // A folder that can't be watched just leaves the timer in charge.
+  // Parent folders of exact cache files, plus Codex sessions trees: what this report names, and nothing a
+  // report before it named. A folder that can't be watched just leaves the timer in charge.
   watch(report, cx) {
     const files = Array.isArray(report?.watchFiles) ? report.watchFiles : [];
     const dirs = Array.isArray(report?.watchDirs) ? report.watchDirs : [];
-    const parents = new Set();
+    const groups = new Map();
     for (const file of files) {
       if (!file) continue;
       const parent = parentDir(file);
-      parents.add(parent);
-      const group = this.watchedFiles.get(parent) ?? new Set();
-      group.add(file);
-      this.watchedFiles.set(parent, group);
-      this.armFiles(parent, cx);
+      if (!groups.has(parent)) groups.set(parent, new Set());
+      groups.get(parent).add(file);
     }
-    for (const dir of dirs) {
-      if (dir && !parents.has(dir)) this.armDir(dir, cx);
-    }
+    const wanted = new Set(groups.keys());
+    for (const dir of dirs) if (dir && !groups.has(dir)) wanted.add(`dir:${dir}`);
+    for (const key of [...this.watching.keys()]) if (!wanted.has(key)) this.unwatch(key);
+    for (const file of [...this.fingerprints.keys()]) if (!groups.get(parentDir(file))?.has(file)) this.fingerprints.delete(file);
+    this.watchedFiles = groups;
+    for (const parent of groups.keys()) this.armFiles(parent, cx);
+    for (const dir of dirs) if (dir && !groups.has(dir)) this.armDir(dir, cx);
+  }
+
+  // Ends a folder's loop: it is no longer the one in `watching`, and its pending call is cancelled.
+  unwatch(key) {
+    const entry = this.watching.get(key);
+    this.watching.delete(key);
+    entry?.pending?.cancel?.();
+  }
+
+  // One loop per folder. It ends when the folder is let go (unwatch) and when the watch itself ends: a cancelled
+  // or reclaimed watchFolder answers [], which is not a change. Asking again at once would spin (a closed copy
+  // gets [] every time), so the loop stops and the next report arms the folder afresh.
+  follow(key, dir, cx, onChange, onStart) {
+    if (this.watching.has(key)) return;
+    const entry = { pending: null };
+    this.watching.set(key, entry);
+    const mine = () => this.watching.get(key) === entry;
+    cx.spawn(async (cx) => {
+      try {
+        if (onStart) await onStart(cx);
+        while (mine()) {
+          entry.pending = watchFolder(dir);
+          const paths = await entry.pending;
+          if (!mine() || (Array.isArray(paths) && !paths.length)) break;
+          await onChange(cx);
+        }
+      } catch { /* the folder can't be watched */ }
+      if (mine()) this.watching.delete(key);
+    });
   }
 
   armFiles(parent, cx) {
-    if (this.watching.has(parent)) return;
-    this.watching.add(parent);
-    cx.spawn(async (cx) => {
-      try {
-        await this.seedFingerprints(parent);
-        if (await this.fingerprintsChanged(parent)) this.requestWatchRefresh(cx);
-        for (;;) {
-          await watchFolder(parent);
-          if (await this.fingerprintsChanged(parent)) this.requestWatchRefresh(cx);
-        }
-      } catch { this.watching.delete(parent); }
-    });
+    const changed = async (cx) => { if (await this.fingerprintsChanged(parent)) this.requestWatchRefresh(cx); };
+    this.follow(parent, parent, cx, changed, async (cx) => { await this.seedFingerprints(parent); await changed(cx); });
   }
 
   armDir(dir, cx) {
-    const key = `dir:${dir}`;
-    if (this.watching.has(key)) return;
-    this.watching.add(key);
-    cx.spawn(async (cx) => {
-      try {
-        for (;;) {
-          await watchFolder(dir);
-          this.requestWatchRefresh(cx);
-        }
-      } catch { this.watching.delete(key); }
-    });
+    this.follow(`dir:${dir}`, dir, cx, (cx) => this.requestWatchRefresh(cx));
+  }
+
+  // The panel's block is going (or the app quits): let every folder go (Herdr cancels a closed copy's pending
+  // calls itself; this also keeps the loops from asking again) and save the samples the file lacks.
+  close() {
+    for (const key of [...this.watching.keys()]) this.unwatch(key);
+    return this.saveHistory();
   }
 
   async seedFingerprints(parent) {
@@ -238,7 +254,7 @@ export default class AgentUsage extends View {
   setFilter(all, cx) {
     if (this.all === all) return;
     this.all = all; this.generation += 1; localStorage.setItem("filter", all ? "all" : "open");
-    this.report = null; this.error = null;
+    this.report = null; this.error = null; this.missing = null;
     cx.notify();
     this.refresh(cx);
   }
@@ -247,252 +263,290 @@ export default class AgentUsage extends View {
     this.compact = compact; localStorage.setItem("view", compact ? "compact" : "full"); cx.notify();
   }
 
-  // ---- history: a sample every 5 min per account window, 48 h detailed, then one per hour up to 30 d
+  // ---- history: a sample every minute per account window, 48 h detailed, then one per hour up to 30 d.
+  // The samples are kept here and the file, which is rewritten whole, is saved every 5 minutes and on close.
 
   historyPath() { return `${this.paths.configDir}/history.json`; }
 
   async loadHistory() {
-    try {
-      const text = await readTextFile(this.historyPath());
-      this.historyText = text;
-      const h = text ? JSON.parse(text) : null;
-      this.history = h && typeof h === "object" && h.series ? h : { version: 1, at: 0, series: {} };
-    } catch { this.historyText = null; this.history = { version: 1, at: 0, series: {} }; }
+    this.historyText = await readTextFile(this.historyPath()).catch(() => null);
+    this.history = readHistory(this.historyText);
   }
 
-  seriesKey(family, p, tag) { return `${family}|${accountTitle(p)}|${tag}`; }
+  // What a quota row is called in the history and on its graph button: the window's whole name ("North 5h").
+  // A row under a scope's heading shows only the period ("5h"), which two scopes of one account share.
+  seriesTag(row) { return row.window?.tag || row.tag; }
 
   record(report) {
     const h = this.history, now = Date.now();
-    if (!h || now - (h.at ?? 0) < HISTORY_SAMPLE_MS) return;
+    if (!h || Math.abs(now - h.at) < HISTORY_SAMPLE_MS) return; // abs: the clock may have been set back
     let added = false;
     for (const g of groupAccounts(report)) for (const p of g.members) {
       if (p.status === "stale" || p.status === "no-data") continue;
-      for (const { window: w, tag } of quotaWindowRows(p.windows ?? [])) {
+      for (const row of quotaWindowRows(p.windows ?? [])) {
+        const w = row.window;
         if (typeof w.displayPercent !== "number") continue;
-        const k = this.seriesKey(g.family, p, tag);
+        const k = `${accountKey(g, p)}|${this.seriesTag(row)}`;
         (h.series[k] ??= []).push([now, w.displayPercent]);
         added = true;
       }
     }
     if (!added) return;
     h.at = now;
-    for (const [k, pts] of Object.entries(h.series)) {
-      const kept = [], hours = new Map();
-      for (const pt of pts) {
-        if (now - pt[0] > KEEP_MS) continue;
-        if (now - pt[0] <= DETAIL_MS) kept.push(pt);
-        else hours.set(Math.floor(pt[0] / 3600000), pt);
-      }
-      h.series[k] = [...hours.values(), ...kept].sort((a, b) => a[0] - b[0]);
-      if (!h.series[k].length) delete h.series[k];
-    }
-    const text = JSON.stringify(h), expected = this.historyText ?? null, path = this.historyPath();
-    writeTextFile(path, text, expected).then(() => { this.historyText = text; }, () => this.loadHistory());
+    this.historyDirty = true;
+    if (Math.abs(now - this.historySavedAt) >= HISTORY_SAVE_MS) this.saveHistory();
+  }
+
+  // Writes the history when it holds samples the file does not. The text is thinned and kept under the size
+  // Herdr can read back (history.js). Another copy may have written since: then that file is read again rather
+  // than overwritten, and the samples of the last minutes are let go.
+  saveHistory() {
+    const h = this.history;
+    if (!h || !this.historyDirty || this.historySaving) return this.historySaving;
+    const text = historyText(h, Date.now()), expected = this.historyText ?? null;
+    this.historyDirty = false; this.historySavedAt = Date.now();
+    const saving = writeTextFile(this.historyPath(), text, expected)
+      .then(() => { this.historyText = text; }, () => this.loadHistory())
+      .then(() => { if (this.historySaving === saving) this.historySaving = null; });
+    this.historySaving = saving;
+    return saving;
   }
 
   // ---- Claude's monthly spend (optional)
 
+  // Looks whether the script is there, and runs it only when the person turned Spend on: nobody else's Mac
+  // should run a file just because it sits at this path.
   loadSpend(cx) {
     if (this.spendBusy) return;
     this.spendBusy = true; this.spendAt = Date.now();
+    const on = this.spendOn;
     cx.spawn(async (cx) => {
+      let spend = null;
       try {
-        const r = await exec("/usr/bin/python3", ["-I", `${home()}/.claude/spend/spend.py`, "--json"], { on: null, timeout: 15000 });
-        this.spend = r.code === 0 ? JSON.parse(r.stdout) : null;
-      } catch { this.spend = null; }
+        this.spendThere = (await readTextFile(spendScript())) !== null;
+        if (on && this.spendThere) {
+          const r = await exec("/usr/bin/python3", ["-I", spendScript(), "--json"], { on: null, timeout: 15000 });
+          if (r.code === 0) spend = JSON.parse(r.stdout);
+        }
+      } catch { /* no script, or it failed: no Monthly row */ }
+      this.spend = this.spendOn ? spend : null;
       this.spendBusy = false;
+      // Switched while this ran: look again with the new choice.
+      if (on !== this.spendOn) this.loadSpend(cx);
       cx.notify();
     });
   }
 
+  setSpend(on, cx) {
+    if (this.spendOn === on) return;
+    this.spendOn = on; localStorage.setItem("spend", on ? "on" : "off");
+    if (!on) this.spend = null;
+    this.loadSpend(cx);
+    cx.notify();
+  }
+
+  // Claude's Monthly row, or null. The script is the person's own, so several names are taken for its numbers.
   spendRow(u) {
     const s = this.spend;
     if (!s || typeof s !== "object") return null;
-    const num = (...v) => v.map(Number).find((x) => Number.isFinite(x));
-    const spent = num(s.spent, s.amount, s.total, s.usd, s.cost), limit = num(s.limit, s.budget, s.monthly_limit, s.cap);
+    const number = (...values) => values.map(Number).find(Number.isFinite), money = (x) => `$${x.toFixed(2)}`;
+    const spent = number(s.spent, s.amount, s.total, s.usd, s.cost), limit = number(s.limit, s.budget, s.monthly_limit, s.cap);
     if (spent === undefined) return null;
     const left = limit > 0 ? Math.min(100, Math.max(0, 100 - (spent / limit) * 100)) : null;
-    const d = new Date(), next = new Date(d.getFullYear(), d.getMonth() + 1, 1), ms = next - d;
-    const reset = `${Math.floor(ms / 86400000)}d ${Math.floor((ms % 86400000) / 3600000)}h`;
-    const money = (x) => `$${x.toFixed(2)}`;
-    const off = s.official && typeof s.official === "object" ? s.official : null;
-    const note = [limit ? `${money(spent)} / $${limit}` : money(spent),
-      off ? `official ${off.at ?? ""} ${Number.isFinite(Number(off.amount)) ? money(Number(off.amount)) : ""}`.trim() : null,
-      s.source ?? s.note ?? null].filter(Boolean).join(" · ");
+    const now = new Date(), untilNext = new Date(now.getFullYear(), now.getMonth() + 1, 1) - now, hours = Math.floor(untilNext / 3600000);
+    const official = s.official && typeof s.official === "object" ? s.official : null, amount = Number(official?.amount);
+    const note = [
+      limit ? `${money(spent)} / $${limit}` : money(spent),
+      official && `official ${official.at ?? ""} ${Number.isFinite(amount) ? money(amount) : ""}`.trim(),
+      s.source ?? s.note,
+    ].filter(Boolean).join(" · ");
     return v_flex().gap(u(2))
-      .child(this.barRow(u, "Monthly", left === null ? 0 : 100 - left, left === null ? money(spent) : `${left.toFixed(1)}% left`, reset, left === null ? C.navy : this.bandColor(left > 50 ? "high" : left > 20 ? "mid" : "low")))
+      .child(this.barRow(u, "Monthly", {
+        used: left === null ? 0 : 100 - left,
+        text: left === null ? money(spent) : `${left.toFixed(1)}% left`,
+        reset: `${Math.floor(hours / 24)}d ${hours % 24}h`,
+        color: left === null ? C.navy : FILL[left > 50 ? "high" : left > 20 ? "mid" : "low"],
+      }))
       .child(div().truncate().child(note));
   }
 
-  // ---- Win98 drawing
+  // ---- drawing
 
-  bandColor(band) { return { high: C.navy, mid: C.mid, low: C.warn }[band] ?? C.gray; }
+  render() {
+    const u = unit(), now = Date.now(), groups = groupAccounts(this.report), api = this.report?.apiUsage ?? [];
+    const count = groups.reduce((n, g) => n + g.members.length, 0);
+    const header = h_flex().gap(u(4)).items_center()
+      .child(win98Icon(u, "taskman", 16))
+      .child(div().flex_1().min_w(0).truncate().font_weight(700).child(count ? `Agent Usage (${count})` : "Agent Usage"))
+      .child(button(u, "au-refresh", "Refresh", (_e, cx) => this.refresh(cx), { w: 75, h: 23, pad: [0, 5], disabled: this.busy, tooltip: "Refresh (R)" }).flex_none());
+    const releases = () => exec("open", ["https://github.com/senna-lang/herdr-agent-usage/releases"]).catch(() => { /* no browser came up */ });
+    const footer = h_flex().gap(u(3)).items_center()
+      .child(statusBar(u, [this.busy ? "Refreshing..." : footerText(this.updatedAt, VISIBLE_MS)]).flex_1().min_w(0))
+      .child(button(u, "au-update", "Update...", releases, { h: 19, pad: [0, 5], tooltip: "herdr-agent-usage releases" }).flex_none());
+    const warning = (text) => (el) => el.when(Boolean(text), (e) => e.child(div().text_color(C.warnText).child(text)));
+    return page(u, v_flex().id("agent-usage").size_full().min_h(0).p(u(6)).gap(u(5)).track_focus(this.handle)
+      .on_mouse_down("left", () => this.handle.focus())
+      .on_key_down((e, cx) => {
+        if (e.key !== "r") return;
+        this.refresh(cx);
+        cx.stop_propagation();
+      })
+      .child(header)
+      .child(this.options(u))
+      .map(warning(this.configNote))
+      .map(warning(this.error))
+      .child(this.list(u, { groups, api, count, now }))
+      .child(footer));
+  }
 
-  barRow(u, tag, fill, text, reset, color) {
+  // The option rows: what to show and how, and the two things that run something (Alerts, Spend).
+  options(u) {
+    const row = (label, ...options) => h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child(label))
+      .children(options.map(([id, text, on, choose]) => radio(u, id, text, on, (_e, cx) => choose(cx))));
+    const alerts = shared("desk98.alerts") === "off" ? "off" : "on";
+    const setAlerts = (to) => (cx) => {
+      setShared("desk98.alerts", to);
+      cx.notify();
+    };
+    const setRange = (range) => (cx) => {
+      this.range = range;
+      localStorage.setItem("range", range);
+      cx.notify();
+    };
+    return bevel(u, "etched", v_flex().gap(u(2))
+      .child(row("Show:", ["au-open", "Open panes", !this.all, (cx) => this.setFilter(false, cx)], ["au-all", "All accounts", this.all, (cx) => this.setFilter(true, cx)]))
+      .child(row("View:", ["au-full", "Full", !this.compact, (cx) => this.setCompact(false, cx)], ["au-compact", "Compact", this.compact, (cx) => this.setCompact(true, cx)]))
+      .child(row("Trend:", ...RANGES.map(([range]) => [`au-r-${range}`, range, this.range === range, setRange(range)])))
+      // The usage toasts, which the tab row asks usagebar for (herdr-desk/nav): off, it runs nothing.
+      .child(row("Alerts:", ["au-alerts-on", "On", alerts === "on", setAlerts("on")], ["au-alerts-off", "Off", alerts === "off", setAlerts("off")]))
+      // Only where ~/.claude/spend/spend.py exists: whether to run it for Claude's Monthly row.
+      .when(this.spendThere, (el) => el.child(row("Spend:", ["au-spend-off", "Off", !this.spendOn, (cx) => this.setSpend(false, cx)], ["au-spend-on", "On (runs spend.py)", this.spendOn, (cx) => this.setSpend(true, cx)]))),
+    { pad: [4, 6], bg: C.face });
+  }
+
+  list(u, { groups, api, count, now }) {
+    const list = v_flex().id("agent-usage-list").flex_1().min_h(0).overflow_y_scrollbar().gap(u(4));
+    const policy = count === 0 && api.length > 0 ? quotaPolicyTitle(this.report) : "";
+    if (policy) list.child(div().text_color(C.warnText).child(policy));
+    // Claude's spend is a row of Claude's card; without that card it gets one of its own.
+    const spend = groups.some((g) => g.family === "claude") ? null : this.spendRow(u);
+    if (spend) list.child(card(u, v_flex().gap(u(2)).child(this.cardTitle(u, "claude", "Claude")).child(spend)));
+    // usagebar is not installed: said in place of the list (an earlier reading could not be refreshed anyway).
+    if (this.missing) list.child(missing(u, this.missing));
+    else if (!count && !api.length && !spend) {
+      list.child(v_flex().p(u(8)).gap(u(4))
+        .child(div().font_weight(700).child(emptyStateTitle(this.report, this.error, this.all)))
+        .when(Boolean(this.report) && !this.all, (el) => el.child(div().child("Limits show for providers with an open agent pane. Choose All to see every configured account."))));
+    } else if (this.compact) {
+      const lines = groups.flatMap((g) => g.members.map((p) => this.compactLine(u, p, g)));
+      list.child(bevel(u, "field", v_flex().py(u(2)).children(lines), { pad: 0, bg: C.white })).children(api.map((a, i) => this.apiCard(u, a, i)));
+    } else list.children(groups.map((g, i) => this.card(u, g, i, now))).children(api.map((a, i) => this.apiCard(u, a, groups.length + i)));
+    if (this.report?.lowCachePanes?.length) list.child(div().text_color(C.warnText).child(lowCacheText(this.report)));
+    return list;
+  }
+
+  cardTitle(u, family, name) {
+    return h_flex().gap(u(4)).items_center().child(this.hostIcon(u, family)).child(div().font_weight(700).child(name));
+  }
+
+  hostIcon(u, family) {
+    const { icon, tint } = hostIconSpec(family), sized = (el) => el.w(u(16)).h(u(16)).flex_none();
+    return tint ? sized(svg(icon)).text_color(C.text) : sized(image(icon));
+  }
+
+  // One provider: its accounts, each with its windows, notes and trend.
+  card(u, g, index, now) {
+    const [first] = g.members, several = g.members.length > 1;
+    const plan = (p) => (el) => el.when(Boolean(p.planType), (e) => e.child(div().flex_none().child(`· ${p.planType}`)));
+    const body = v_flex().gap(u(2)).child(h_flex().h(u(18)).gap(u(4)).items_center()
+      .child(this.hostIcon(u, g.family))
+      .child(div().flex_none().font_weight(700).child(groupName(g)))
+      .map(several ? (el) => el : plan(first))
+      .child(div().flex_1().min_w(0).text_right().truncate().child(several ? `${g.members.length} accounts` : hint(first, home(), this.report?.providers))));
+    const spend = g.family === "claude" && this.spendRow(u);
+    if (spend) body.child(spend);
+    for (const p of g.members) {
+      if (several) body.child(h_flex().gap(u(4)).pt(u(2)).child(div().font_weight(700).child(accountTitle(p))).map(plan(p)));
+      this.account(u, body, g, p, now);
+    }
+    return card(u, body).id(`au-card-${index}`);
+  }
+
+  account(u, body, g, p, now) {
+    const stale = p.status === "stale", rows = quotaWindowRows(p.windows ?? []);
+    for (const { window: w, heading, tag } of rows) {
+      const bar = { used: quotaUsed(this.report, w), text: quotaLeft(this.report, w), reset: w.resetIn, color: FILL[w.band] };
+      if (heading) body.child(div().truncate().child(heading));
+      body.child(div().when(stale, (el) => el.opacity(0.5)).child(this.barRow(u, tag, bar)));
+      if (w.runOut?.text) body.child(div().pl(u(34)).text_color(C.warnText).child(`⚠ ${w.runOut.text}`));
+    }
+    body.children(accountShareLines(this.report?.providers, p, this.paths.showPaneShare).map((share) => this.shareRow(u, share)));
+    if (p.currentLoginEmail) body.child(div().child(`Current login: ${p.currentLoginEmail}${rows.length ? " · not used to match quota" : ""}`));
+    if (p.status === "no-data") return body.child(div().child(noDataText(p, home())));
+    if (p.status === "needs-login" && p.note) body.child(div().text_color(C.warnText).child(p.note.replaceAll("`", "")));
+    else if (p.note && !stale) body.child(div().child(p.note));
+    if (rows.length && !this.compact) body.child(this.graph(u, g, p, rows, now));
+    body.child(div().text_color(stale ? C.midText : C.text).truncate().child(metaText(p, now, home())));
+  }
+
+  graph(u, g, p, rows, now) {
+    const id = accountKey(g, p), tags = rows.map((r) => this.seriesTag(r));
+    const index = Math.max(0, tags.indexOf(this.graphTag[id])), tag = tags[index], { resetsAt, windowMinutes } = rows[index].window;
+    const began = Number.isFinite(resetsAt) && Number.isFinite(windowMinutes) ? (resetsAt - windowMinutes * 60) * 1000 : Infinity, start = began <= now ? began : null;
+    const samples = this.history?.series?.[`${id}|${tag}`], used = percentWord(this.report) === "used";
+    const range = RANGES.some(([name]) => name === this.range) ? this.range : "24h";
+    // Worked out once a minute, or when a sample, the window or the range is another: over a month of samples that takes
+    // longer than the drawing, and the panel is drawn twice every 15 s.
+    const stamp = JSON.stringify([tag, start, used, range, samples?.length, Math.floor(now / 60_000)]);
+    if (this.trends.get(id)?.stamp !== stamp) this.trends.set(id, { stamp, shown: trend(samples, used, start, range, now) });
+    return trendGraph(u, {
+      id, tags, tag, start, range, shown: this.trends.get(id).shown,
+      onPick: (picked, cx) => {
+        this.graphTag = { ...this.graphTag, [id]: picked };
+        localStorage.setItem("graphTag", JSON.stringify(this.graphTag));
+        cx.notify();
+      },
+    });
+  }
+
+  // A window's name, a thin meter of what is used, what is left, and when it resets.
+  barRow(u, tag, { used, text, reset, color = C.gray }) {
+    const meter = h_flex().flex_1().min_w(0).h(u(14)).border(u(1)).border_color(C.gray).bg(C.white)
+      .child(div().h_full().w(`${Math.max(0, Math.min(100, used)).toFixed(1)}%`).bg(color));
     return h_flex().h(u(18)).gap(u(4)).items_center()
       .child(div().w(u(tag === "Monthly" ? 54 : 30)).flex_none().truncate().child(tag))
-      .child(h_flex().flex_1().min_w(0).h(u(14)).child(usageMeter(u, fill, { h: 14, color })))
+      .child(h_flex().flex_1().min_w(0).h(u(14)).child(meter))
       .child(div().w(u(72)).flex_none().text_right().child(text))
       .child(div().w(u(46)).flex_none().text_right().truncate().child(reset ?? ""));
   }
 
-  hostIcon(u, family, size = 16) {
-    const f = hostIconSpec(family);
-    return f.tint ? svg(f.icon).w(u(size)).h(u(size)).flex_none().text_color(C.text) : image(f.icon).w(u(size)).h(u(size)).flex_none();
-  }
-
-  // The trend of one window: % used as a line (0-100, the current window's start marked), % used per slot as
-  // bars (lighter where estimated across a gap), and the totals under it.
-  graph(u, g, p, rows) {
-    const tags = rows.map((r) => r.tag), id = `${g.family}|${accountTitle(p)}`;
-    const tag = tags.includes(this.graphTag[id]) ? this.graphTag[id] : tags[0];
-    const w = rows.find((r) => r.tag === tag)?.window ?? {};
-    const range = RANGES.some(([k]) => k === this.range) ? this.range : "24h", span = spanOf(range), now = Date.now(), N = SLOTS[range];
-    const used = percentWord(this.report) === "used";
-    const start = Number.isFinite(w.resetsAt) && Number.isFinite(w.windowMinutes) ? (w.resetsAt - w.windowMinutes * 60) * 1000 : null;
-    const pts = usedPoints(this.history?.series?.[this.seriesKey(g.family, p, tag)], used, start != null && start <= now ? start : null);
-    const cells = useSlots(pts, now, span, N), drawn = useLine(pts, now, span);
-    const peak = Math.max(0, ...cells.map((c) => c.used));
-    const max = [2, 5, 10, 20, 50, 100].find((s) => s >= peak) ?? 100;
-    const H = 50, B = 30;
-    // % used of the window, a line over gray where nothing was recorded.
-    const box = div().relative().w_full().h(u(H))
-      .child(h_flex().absolute().top(0).left(0).size_full().children(cells.map((c) => div().flex_1().h_full().bg(c.seen ? C.white : NONE))));
-    if (canPaint() && drawn.length) {
-      const X = (x) => `${(Math.max(0, Math.min(1, x)) * 100).toFixed(2)}%`, Y = (v) => `${(96 - Math.max(0, Math.min(100, v)) * 0.92).toFixed(2)}%`;
-      const paint = (path, color) => box.child(window.paint_path(path.build(), color).absolute().top(0).left(0).size_full());
-      for (const v of [25, 50, 75]) paint(PathBuilder.stroke(u(1)).dash_array([1, 3]).move_to("0%", Y(v)).line_to("100%", Y(v)), GRID);
-      if (start != null && start > now - span) paint(PathBuilder.stroke(u(1)).dash_array([3, 2]).move_to(X((start - now + span) / span), "0%").line_to(X((start - now + span) / span), "100%"), C.gray);
-      let solid = PathBuilder.stroke(u(1.5)), dashed = null, prev = null;
-      for (const q of drawn) {
-        if (!prev) solid = solid.move_to(X(q.x), Y(q.u));
-        // A long gap: a rise is bridged with a dashed line (an estimate); a fall (a reset) is left open.
-        else if (q.gap) { if (q.u > prev.u) dashed = (dashed ?? PathBuilder.stroke(u(1)).dash_array([2, 2])).move_to(X(prev.x), Y(prev.u)).line_to(X(q.x), Y(q.u)); solid = solid.move_to(X(q.x), Y(q.u)); }
-        else solid = solid.line_to(X(q.x), Y(q.u));
-        prev = q;
-      }
-      if (drawn.length === 1) solid = solid.line_to(X(drawn[0].x + 0.01), Y(drawn[0].u));
-      paint(solid, C.navy);
-      if (dashed) paint(dashed, C.navy);
-    }
-    // % used in each slot.
-    const bars = h_flex().h(u(B)).w_full().items_end()
-      .children(cells.map((c) => div().flex_1().h_full().flex().flex_col().justify_end().bg(c.seen || c.est ? C.white : NONE)
-        .child(div().w_full().h(u(c.used > 0 ? Math.max(1, Math.min(B, (c.used / max) * B)) : 0)).bg(c.est ? EST : c.used / max > 0.5 ? C.warn : C.navy))));
-    const set = (t) => (_e, cx) => { this.graphTag = { ...this.graphTag, [id]: t }; localStorage.setItem("graphTag", JSON.stringify(this.graphTag)); cx.notify(); };
-    const axis = (a, b, c) => h_flex().justify_between().text_color(C.gray).child(div().child(a)).child(div().child(b)).child(div().child(c));
-    const total = usedBetween(pts, now - span, now), hour = usedBetween(pts, now - 3600000, now);
-    const inWindow = start != null && start <= now ? usedBetween(pts, start, now) : null;
-    const estimated = cells.some((c) => c.est);
-    const legend = h_flex().gap(u(8)).text_color(C.gray)
-      .children([[C.navy, "recorded"], [EST, "estimated"], [NONE, "no record"]].map(([c, t]) => h_flex().gap(u(3)).items_center().child(div().w(u(8)).h(u(8)).flex_none().bg(c)).child(div().child(t))));
-    return v_flex().gap(u(2)).pt(u(3))
-      .child(h_flex().gap(u(3)).items_center()
-        .child(div().flex_1().min_w(0).truncate().child(`${tag} window, % used`))
-        .children(tags.map((t, i) => button(u, `au-g-${id}-${i}`, t, set(t), { h: 18, pad: [0, 4], toggled: t === tag }).flex_none())))
-      .child(bevel(u, "field", box, { pad: [2, 2], bg: C.white }))
-      .child(axis(`-${range}`, start != null && start > now - span ? `0-100% · window from ${clock(start)}` : "0-100%", "now"))
-      .child(bevel(u, "field", bars, { pad: [2, 2], bg: C.white }))
-      .child(axis(`per ${slotLabel(range)}`, `top ${max}%`, `max ${pctText(peak)}`))
-      .child(legend)
-      .child(div().child(pts.length ? `Used: last 1h ${pctText(hour)}${range === "1h" ? "" : ` · ${range} ${pctText(total)}`}${inWindow != null ? ` · this window ${pctText(inWindow)}` : ""}` : "No history yet"))
-      .when(estimated, (el) => el.child(div().text_color(C.gray).child("Lighter bars: the app was not recording; the rise is spread over that time.")));
-  }
-
-  card(u, g, gi, now) {
-    const grouped = g.members.length > 1, first = g.members[0] ?? {};
-    const body = v_flex().gap(u(2))
-      .child(h_flex().h(u(18)).gap(u(4)).items_center()
-        .child(this.hostIcon(u, g.family))
-        .child(div().flex_none().font_weight(700).child(groupName(g)))
-        .when(!grouped && Boolean(first.planType), (el) => el.child(div().flex_none().child(`· ${first.planType}`)))
-        .child(div().flex_1().min_w(0).text_right().truncate().child(grouped ? `${g.members.length} accounts` : hint(first, home(), this.report?.providers))));
-    if (g.family === "claude") { const s = this.spendRow(u); if (s) body.child(s); }
-    for (const p of g.members) {
-      const stale = p.status === "stale", rows = quotaWindowRows(p.windows ?? []);
-      if (grouped) body.child(h_flex().gap(u(4)).pt(u(2)).child(div().font_weight(700).child(accountTitle(p))).when(Boolean(p.planType), (el) => el.child(div().child(`· ${p.planType}`))));
-      for (const { window: w, heading, tag } of rows) {
-        if (heading) body.child(div().truncate().child(heading));
-        body.child(div().when(stale, (el) => el.opacity(0.5)).child(this.barRow(u, tag, quotaUsed(this.report, w), quotaLeft(this.report, w), w.resetIn, this.bandColor(w.band))));
-        if (w.runOut?.text) body.child(div().pl(u(34)).text_color(C.warn).child(`⚠ ${w.runOut.text}`));
-      }
-      for (const share of accountShareLines(this.report?.providers, p, this.paths.showPaneShare)) body.child(h_flex().gap(u(4)).child(div().flex_none().child(share.tag)).child(div().flex_1().min_w(0).truncate().child(share.text)));
-      if (p.currentLoginEmail) body.child(div().child(`Current login: ${p.currentLoginEmail}${(p.windows ?? []).length ? " · not used to match quota" : ""}`));
-      if (p.status === "no-data") { body.child(div().child(noDataText(p, home()))); continue; }
-      if (p.status === "needs-login" && p.note) body.child(div().text_color(C.warn).child(calloutParts(p.note).join("")));
-      else if (p.note && !stale) body.child(div().child(p.note));
-      if (rows.length && !this.compact) body.child(this.graph(u, g, p, rows));
-      body.child(div().text_color(stale ? C.mid : C.text).truncate().child(metaText(p, now, home())));
-    }
-    return bevel(u, "etched", body, { pad: [4, 6], bg: C.face }).id(`au-card-${gi}`);
+  shareRow(u, { tag, text }) {
+    return h_flex().gap(u(4)).child(div().flex_none().child(tag)).child(div().flex_1().min_w(0).truncate().child(text));
   }
 
   compactLine(u, p, g) {
+    const windows = p.windows ?? [];
     return h_flex().h(u(18)).gap(u(4)).items_center().px(u(4)).when(p.status === "stale", (el) => el.opacity(0.5))
       .child(this.hostIcon(u, g.family))
       .child(div().flex_1().min_w(0).truncate().child(compactName(p, g)))
-      .children((p.windows ?? []).map((w) => h_flex().flex_none().gap(u(2)).child(div().child(w.tag)).child(div().text_color(this.bandColor(w.band)).child(quotaLeft(this.report, w)))))
-      .when((p.windows ?? []).some((w) => w.runOut?.text), (el) => el.child(div().text_color(C.warn).child("⚠")))
-      .when(!(p.windows ?? []).length, (el) => el.child(div().child(compactPlaceholder(p))));
+      .children(windows.map((w) => h_flex().flex_none().gap(u(2)).child(div().child(w.tag)).child(div().text_color(INK[w.band] ?? C.dim).child(quotaLeft(this.report, w)))))
+      .when(windows.some((w) => w.runOut?.text), (el) => el.child(div().text_color(C.warnText).child("⚠")))
+      .when(!windows.length, (el) => el.child(div().child(compactPlaceholder(p))));
   }
 
-  apiCard(u, a, i, compact = false) {
-    const body = v_flex().gap(u(2)).child(h_flex().gap(u(4)).items_center().child(this.hostIcon(u, a.family)).child(div().font_weight(700).child(a.label ?? "")));
+  // A pay-as-you-go account: tokens and cost for each period.
+  apiCard(u, a, index) {
+    const body = v_flex().gap(u(2)).child(this.cardTitle(u, a.family, a.label ?? ""));
     for (const w of a.windows ?? []) {
-      const parts = apiWindowParts(w, a.hasCost);
-      body.child(h_flex().gap(u(6)).child(div().w(u(30)).flex_none().child(parts.tag)).child(div().flex_1().min_w(0).truncate().child(parts.tokens)).when(Boolean(parts.cost), (el) => el.child(div().flex_none().child(parts.cost))));
+      const { tag, tokens, cost } = apiWindowParts(w, a.hasCost);
+      body.child(h_flex().gap(u(6)).child(div().w(u(30)).flex_none().child(tag)).child(div().flex_1().min_w(0).truncate().child(tokens))
+        .when(Boolean(cost), (el) => el.child(div().flex_none().child(cost))));
     }
-    if (compact) return bevel(u, "etched", body, { pad: [4, 6], bg: C.face }).id(`au-api-${a.backendId ?? i}`);
-    const models = apiModelsText(a.models);
-    if (models) body.child(h_flex().gap(u(4)).child(div().flex_none().child("models")).child(div().flex_1().min_w(0).truncate().child(models)));
-    const share = shareLine(a, this.paths.showPaneShare);
-    if (share) body.child(h_flex().gap(u(4)).child(div().flex_none().child(share.tag)).child(div().flex_1().min_w(0).truncate().child(share.text)));
-    return bevel(u, "etched", body, { pad: [4, 6], bg: C.face }).id(`au-api-${a.backendId ?? i}`);
-  }
-
-  render(cx) {
-    const u = unit(), now = Date.now(), groups = groupAccounts(this.report), api = this.report?.apiUsage ?? [];
-    const count = groups.reduce((n, g) => n + g.members.length, 0);
-    const quotaTitle = count === 0 && api.length > 0 ? quotaPolicyTitle(this.report) : "";
-    const hasClaude = groups.some((g) => g.family === "claude");
-    const spendOnly = !hasClaude && this.spendRow(u);
-    const btn = (id, label, on, fn, o = {}) => button(u, id, label, (_e, cx) => fn(cx), { h: 21, pad: [0, 5], toggled: on, ...o }).flex_none();
-    const opt = (id, label, on, fn) => radio(u, id, label, on, (_e, cx) => fn(cx));
-    const header = h_flex().gap(u(4)).items_center()
-      .child(win98Icon(u, "taskman", 16))
-      .child(div().flex_1().min_w(0).truncate().font_weight(700).child(count ? `Agent Usage (${count})` : "Agent Usage"))
-      .child(btn("au-refresh", "Refresh", false, (cx) => this.refresh(cx), { w: 75, h: 23, disabled: this.busy, tooltip: "Refresh (R)" }));
-    const options = bevel(u, "etched", v_flex().gap(u(2))
-      .child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Show:"))
-        .child(opt("au-open", "Open panes", !this.all, (cx) => this.setFilter(false, cx))).child(opt("au-all", "All accounts", this.all, (cx) => this.setFilter(true, cx))))
-      .child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("View:"))
-        .child(opt("au-full", "Full", !this.compact, (cx) => this.setCompact(false, cx))).child(opt("au-compact", "Compact", this.compact, (cx) => this.setCompact(true, cx))))
-      .child(h_flex().gap(u(10)).items_center().child(div().w(u(34)).flex_none().child("Trend:"))
-        .children(RANGES.map(([k]) => opt(`au-r-${k}`, k, this.range === k, (cx) => { this.range = k; localStorage.setItem("range", k); cx.notify(); })))), { pad: [4, 6], bg: C.face });
-    const list = v_flex().id("agent-usage-list").flex_1().min_h(0).overflow_y_scrollbar().gap(u(4));
-    if (quotaTitle) list.child(div().text_color(C.warn).child(quotaTitle));
-    if (spendOnly) list.child(bevel(u, "etched", v_flex().gap(u(2)).child(h_flex().gap(u(4)).items_center().child(this.hostIcon(u, "claude")).child(div().font_weight(700).child("Claude"))).child(spendOnly), { pad: [4, 6], bg: C.face }));
-    if (!count && !api.length && !spendOnly) {
-      list.child(v_flex().p(u(8)).gap(u(4)).child(div().font_weight(700).child(emptyStateTitle(this.report, this.error, this.all)))
-        .when(Boolean(this.report) && !this.all, (el) => el.child(div().child("Limits show for providers with an open agent pane. Choose All to see every configured account."))));
-    } else if (this.compact) {
-      list.child(bevel(u, "field", v_flex().py(u(2)).children(groups.flatMap((g) => g.members.map((p) => this.compactLine(u, p, g)))), { pad: 0, bg: C.white }));
-      api.forEach((a, i) => list.child(this.apiCard(u, a, i, true)));
-    } else {
-      groups.forEach((g, i) => list.child(this.card(u, g, i, now)));
-      api.forEach((a, i) => list.child(this.apiCard(u, a, groups.length + i)));
+    if (!this.compact) {
+      const models = apiModelsText(a.models), share = shareLine(a, this.paths.showPaneShare);
+      if (models) body.child(this.shareRow(u, { tag: "models", text: models }));
+      if (share) body.child(this.shareRow(u, share));
     }
-    if ((this.report?.lowCachePanes ?? []).length) list.child(div().text_color(C.warn).child(lowCacheText(this.report)));
-    const footer = h_flex().gap(u(3)).items_center()
-      .child(statusBar(u, [this.busy ? "Refreshing..." : footerText(this.updatedAt, this.busy, VISIBLE_MS)]).flex_1().min_w(0))
-      .child(btn("au-update", "Update...", false, () => exec("open", ["https://github.com/senna-lang/herdr-agent-usage/releases"]).catch(() => {}), { h: 19, tooltip: "herdr-agent-usage releases" }));
-    return page(u, v_flex().id("agent-usage").size_full().min_h(0).p(u(6)).gap(u(5)).track_focus(this.handle)
-      .on_mouse_down("left", () => this.handle.focus())
-      .on_key_down((e, cx) => { if (e.key === "r") { this.refresh(cx); cx.stop_propagation(); } })
-      .child(header).child(options)
-      .when(Boolean(this.error), (el) => el.child(div().text_color(C.warn).child(this.error)))
-      .child(list)
-      .child(footer));
+    return card(u, body).id(`au-api-${a.backendId ?? index}`);
   }
 }

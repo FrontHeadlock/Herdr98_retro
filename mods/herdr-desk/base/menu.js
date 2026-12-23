@@ -11,8 +11,8 @@ function openMenus() {
   return shared("win98.menus") ?? [];
 }
 
-/** Closes a submenu and every submenu opened from it. */
-function closeTree(id) {
+/** Closes a menu and every submenu opened from it. */
+export function closeTree(id) {
   const all = openMenus();
   const doomed = all.filter((m) => m.id === id || m.parents.includes(id)).map((m) => m.id);
   if (!doomed.includes(id)) doomed.push(id);
@@ -37,7 +37,7 @@ export default class Menu {
     // sees it): a binding of our own, deeper in, comes first.
     try {
       cx.bind_keys([{ keystroke: "escape", action: "win98_menu_escape", context: "Win98Menu" }]);
-    } catch {}
+    } catch { /* without the binding Escape is still the app's: it closes the overlay */ }
   }
 
   escape() {

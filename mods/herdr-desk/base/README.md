@@ -1,31 +1,11 @@
-# Herdr 98
+# From Herdr's `win98` mod
 
-A Windows 98 layout for Herdr: `layouts/win98.json` + `themes/win98.json` +
-this mod. One mod, many roles (`main.js`): taskbar, desktop, window (pane
-title bars), menu (Start menu too), dialog, mines, sol, clippy. `kit.js`
-draws the Win98 bits (bevels, buttons, title bars) in whole device pixels at
-any zoom; Display Properties > Settings switches Small/Large Fonts (1x/2x).
+The parts of [Herdr Desktop](https://github.com/herdrdev/herdr-app)'s own `win98` mod that this layout uses:
+the menus, the dialogs, Mines, Solitaire, the assistant and a pane's title bar, with their icons, pictures and
+sounds. Apache-2.0 (`licenses/herdr-app-Apache-2.0.txt`).
 
-The bundled fonts load with this mod; no system installation is needed.
-Pixelated MS Sans Serif (from 98.css) for the UI, PxPlus IBM
-VGA 8x16 (int10h.org, CC BY-SA 4.0) for terminals.
+`kit.js` draws the Win98 bits (bevels, buttons, title bars) in whole device pixels at any zoom. `../desk98` draws
+with it too.
 
-Keys (`keys.json`, section `layout:win98`): `win98.start` (Ctrl+Esc),
-`win98.taskman` (Ctrl+Shift+Esc), `win98.new_tab`, `win98.new_space`,
-`win98.rename_tab`, `win98.rename_space`; also `run`, `shutdown`, `about`,
-`display`, `welcome`, `boot`, `mines`, `sol`, `mycomputer`, `network`,
-`bin`, `datetime`, `logoff`, `small_fonts`, `large_fonts`.
-
-`art/` holds the icon, image and sound generators. Run with Bun and an
-optional output root (default: `/var/tmp/herdr98`):
-
-```sh
-bun defaults/mods/herdr-desk/base/art/generate.ts /var/tmp/herdr98
-bun defaults/mods/herdr-desk/base/art/sheet.ts /var/tmp/herdr98
-bun defaults/mods/herdr-desk/base/art/sounds.ts /var/tmp/herdr98
-```
-
-Images and the contact sheet need ImageMagick (`magick`); sounds need
-FFmpeg (`ffmpeg`). Fonts are read from this mod's `fonts/` directory.
-Generated mod assets go under `<root>/mods/herdr-desk/base/`; intermediate art and
-the contact sheet go under `<root>/art/`.
+Changed here: every `.js` file but `mines.js`, most of it in `kit.js` (the fonts with Hangul). The scripts that made
+the icons and sounds are in the original (`defaults/mods/win98/art`).

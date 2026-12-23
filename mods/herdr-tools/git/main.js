@@ -1,5 +1,5 @@
-// Git for the right panel of the Herdr98_retro and Herdr7_custom layouts, in both skins (w98.js):
-//   (no role)   the Git tab: the focused terminal's repository and branch, with three views: the files changed
+// Git for the right panel of the Herdr98_retro layout, drawn with w98.js:
+//   (no role)   the Git tab: the focused terminal's repository and branch, with four views: the files changed
 //               against HEAD (Changes), the commits (History), the branches and worktrees (Branches), and the
 //               open pull requests on GitHub with their checks (PRs)
 //   diff        the diff window beside the terminal (the layout's git-diff block)
@@ -29,6 +29,12 @@ export default class DeskGit extends View {
     const R = pr.role ? ROLES[pr.role] : Panel;
     this.role = R ? new R() : null;
     this.role?.init?.(pr, cx);
+  }
+
+  // Herdr is closing this block: the role lets go of what it holds. It is cleanup() there, since close() is
+  // the diff window's and the dialogs' own Close.
+  close(cx) {
+    return this.role?.cleanup?.(cx);
   }
 
   render(cx) {

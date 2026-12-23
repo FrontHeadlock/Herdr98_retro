@@ -1,4 +1,4 @@
-// herdr-tools: the tool tabs of Herdr98_retro and Herdr7_custom in one mod. A block says which part it is with
+// herdr-tools: the tool tabs of Herdr98_retro in one mod. A block says which part it is with
 // its "part" prop; the part gets all of the block's props, as it did when it was a mod of its own.
 //   skills   the Skillshare tab          usage   the Usage tab
 //   git      the Git tab and diff window ("role")   agent   the New Agent dialog
@@ -15,11 +15,10 @@ import Agent from "./agent/main.js";
 const PARTS = { skills: Skills, usage: Usage, git: Git, agent: Agent };
 
 export default class HerdrTools extends View {
-  init(p, cx) {
+  init(p) {
     const pr = props() ?? p ?? {};
     const P = PARTS[pr.part];
-    this.part = P ? new P(pr) : null;
-    this.part?.init?.(pr, cx);
+    this.part = P ? new P(pr) : null; // Herdr starts a View as it makes it: init() is not called here
   }
   update(p) { this.part?.update?.(p); }
   close(cx) { return this.part?.close?.(cx); }

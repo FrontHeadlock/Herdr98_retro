@@ -57,6 +57,7 @@
           "size": {
             "px": 200
           },
+          "min": 160,
           "gap": 8,
           "resizable": true
         },
@@ -169,8 +170,7 @@
                       "content": {
                         "mod": "herdr-desk",
                         "props": {
-                          "part": "system",
-                          "mode": "System"
+                          "part": "system"
                         }
                       }
                     },
@@ -222,7 +222,7 @@
       ],
       "padding": 8,
       "gap": 8,
-      "resizable": false,
+      "resizable": true,
       "floating": [
         {
           "id": "clippy",

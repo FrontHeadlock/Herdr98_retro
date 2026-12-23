@@ -1,18 +1,19 @@
 // desk98: the Herdr98_retro roles, given by props { role }:
-//   taskbar  win98's taskbar plus Notepad and the Markdown Viewer sync (syncDocument)
+//   taskbar  the taskbar, which also runs the layout's commands (taskbar.js)
 //   viewer   the Markdown Viewer (the layout's markdown-viewer block)
-//   notepad  the global Notepad window the taskbar opens (key desk98-notepad)
-//   prefix   the cmd-b prefix popup the taskbar opens (taskbar.js, showPrefix)
-//   desktop  win98's desktop icons, and  window  win98's pane title bar: copies, so they draw in this mod's
-//            kit.js font (Herdr98 Sans: MS Sans Serif with Hangul)
+//   notepad  the global Notepad window the taskbar opens (syncWindows)
+//   prefix   the cmd-b prefix popup the taskbar opens (prefix.js)
+//   desktop  win98's desktop icons, in a grid
+//   window   a pane's title bar, win98's as it is (../base/window.js)
 
 import { View, div } from "gpui-kit";
 import { props } from "herdr";
-import Taskbar, { Prefix } from "./taskbar.js";
+import Taskbar from "./taskbar.js";
+import Prefix from "./prefix.js";
 import Viewer from "./document.js";
 import Notepad from "./notepad.js";
 import Desktop from "./desktop.js";
-import PaneWindow from "./window.js";
+import PaneWindow from "../base/window.js";
 
 const ROLES = { prefix: Prefix, taskbar: Taskbar, viewer: Viewer, notepad: Notepad, desktop: Desktop, window: PaneWindow };
 
@@ -22,6 +23,12 @@ export default class Desk98 extends View {
     const R = ROLES[pr.role];
     this.role = R ? new R() : null;
     this.role?.init?.(pr, cx);
+  }
+
+  // Herdr is closing this block (a layout switch, a reload, quitting): the role lets go of what it holds.
+  // The roles call it cleanup(), since close() is what some of them name their own Close button.
+  close(cx) {
+    return this.role?.cleanup?.(cx);
   }
 
   render(cx) {

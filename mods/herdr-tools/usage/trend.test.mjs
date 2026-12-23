@@ -1,12 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { usedPoints, usedBetween, slots, line, GAP } from "./trend.js";
+import { thin } from "./history.js";
 
 const M = 60000, now = 1000 * 60 * M;
 
 test("samples in % left become % used, sorted", () => {
   const p = usedPoints([[now, 20], [now - M, 30]], false, null);
   assert.deepEqual(p.map((x) => [x.t, x.u]), [[now - M, 70], [now, 80]]);
+});
+
+test("a sample later than now, from a clock that was ahead, is not drawn", () => {
+  assert.deepEqual(usedPoints([[now - M, 30], [now + 60 * M, 90]], true, null, now).map((x) => x.t), [now - M]);
 });
 
 test("the window start adds a 0 % point unless a sample sits on it", () => {
@@ -47,8 +52,29 @@ test("the line starts at the range's edge and marks long gaps", () => {
 
 test("two sources that disagree do not count the same climb twice; a real reset starts over", () => {
   const u = [82, 90, 82, 90, 91, 10, 30];
-  const p = u.map((x, i) => ({ t: now - (u.length - i) * M, u: x }));
+  const p = usedPoints(u.map((x, i) => [now - (u.length - i) * M, x]), true, null);
   assert.equal(usedBetween(p, 0, now), 8 + 1 + 20);
   const s = slots(p, now, 10 * M, 10);
   assert.equal(Math.round(s.reduce((a, x) => a + x.used, 0)), 29);
+});
+
+// 30 days recorded each minute as history.json keeps them: 0.2 % a minute, back to 0 every 5 hours.
+const month = thin(Array.from({ length: 30 * 1440 + 1 }, (_, i) => [now - i * M, ((now / M - i) % 300) * 0.2]).reverse(), now);
+
+test("past 48 h one sample an hour is the record, not a gap in it; an hour without one still is", () => {
+  for (const [days, n] of [[7, 84], [30, 60]]) {
+    const cells = slots(usedPoints(month, true, null, now), now, days * 1440 * M, n);
+    assert.deepEqual([cells.filter((c) => c.est).length, cells.filter((c) => c.seen).length], [0, n]);
+  }
+  const from = now - 5 * 1440 * M, holed = month.filter(([t]) => t < from || t > from + 180 * M);
+  assert.ok(line(usedPoints(holed, true, null, now), now, 7 * 1440 * M).some((p) => p.gap));
+});
+
+test("the line has no more points than can be told apart, and keeps every top and fall", () => {
+  const pts = usedPoints(month, true, null, now), drawn = line(pts, now, 30 * 1440 * M);
+  assert.ok(drawn.length < pts.length / 4, `${drawn.length} of ${pts.length}`);
+  // Each fall goes from the same % to the same % as among the samples, and the line ends at the last one.
+  const falls = (points) => points.flatMap((p, i) => (i && p.u < points[i - 1].u ? [[points[i - 1].u, p.u]] : []));
+  assert.deepEqual(falls(drawn), falls(pts));
+  assert.deepEqual([drawn.at(-1).x, drawn.at(-1).u], [1, pts.at(-1).u]);
 });

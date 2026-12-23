@@ -2,7 +2,7 @@
 // what needs an update or a sync, install from a URL, and git sync of the source both ways.
 // Roles (props.role): the panel (default); "toggle", the tab-bar button that shows or hides the
 // layout's "skillshare-panel" node; dialogs: "install", "uninstall", "audit", "source",
-// "syncboth", "conflict", "upgrade", "panelupdate", "text", "hook", "able". Dialogs hand long work to the panel through
+// "syncboth", "conflict", "upgrade", "text", "hook", "able". Dialogs hand long work to the panel through
 // channel.js, because an overlay's tasks end when it closes. Install is the exception: its dialog
 // shows each step and takes the machine's lock itself, and the install runs detached, so closing
 // the dialog does not stop it.
@@ -11,19 +11,16 @@ import { v_flex, h_flex, InputState, Input, TextView, HoverCard } from "gpui-bas
 import { exec, hc, run, spaces, agents, focused, machines, shared, setShared, theme as hostTheme, settings, layout, window as appWindow, openOverlay, closeOverlay, nextCommand, readTextFile, knownAgents, props as blockProps } from "herdr";
 // Herdr98_retro: the win98 theme is a black terminal theme; draw this panel light, in Win98 grays, like the other tabs.
 const LIGHT = { background: "#c0c0c0", foreground: "#000000", chrome: "#c0c0c0", popover: "#c0c0c0", surface: "#c0c0c0", raised: "#dfdfdf", hover: "#dfdfdf", selected: "#ffffff", input: "#ffffff", border: "#808080", muted: "#404040", dim: "#808080", accent: "#000080", accent_foreground: "#ffffff", ansi1: "#aa0000", ansi2: "#008000", ansi3: "#808000" };
-// Herdr7 (System 7): white, black lines, lavender for what is selected.
-const MAC_LIGHT = { background: "#ffffff", foreground: "#000000", chrome: "#ffffff", popover: "#ffffff", surface: "#ffffff", raised: "#eeeeee", hover: "#eeeeee", selected: "#ccccff", input: "#ffffff", border: "#000000", muted: "#444444", dim: "#888888", accent: "#000000", accent_foreground: "#ffffff", ansi1: "#cc0000", ansi2: "#007700", ansi3: "#666600" };
-const theme = () => ({ ...hostTheme(), ...(W.mac() ? MAC_LIGHT : LIGHT) });
+const theme = () => ({ ...hostTheme(), ...LIGHT });
 import {
   KINDS, SCOPES, DISCOVER, AUDIT, NOT_RUN,
-  parseJSON, lastLine, failure, flag, sourceLine, buildItems, shownRows, toggleLook, endedRequests, afterRead, afterChecks, hookArgs, toggleArgs, rowState, previewTargets, eligibleTargets, targetList, waitsForSync, needsLook, syncScopes, overviewAnswer, resourceProgress, remoteLine, waitingNames, mapLanes, needsBothWays, filterItems, groupItems, sourceGroups, counts,
-  cloneUrl, installResult, newerVersion, panelUpdate, updateState, ago, auditMessage, parseDiscover, parseAudit,
+  lastLine, flag, sourceLine, buildItems, shownRows, toggleLook, endedRequests, afterRead, afterChecks, hookArgs, toggleArgs, rowState, previewTargets, eligibleTargets, targetList, waitsForSync, needsLook, syncScopes, overviewAnswer, resourceProgress, remoteLine, waitingNames, mapLanes, needsBothWays, filterItems, groupItems, sourceGroups, counts,
+  cloneUrl, installResult, newerVersion, ago, auditMessage, parseDiscover, parseAudit,
 } from "./model.js";
 import { createRunner, withShell } from "./jobs.js";
-import { createChannel, EVERY } from "./channel.js";
+import { createChannel } from "./channel.js";
 import { operate } from "./operations.js";
-import { findProject, loadResources, loadChecks, loadMachine, loadLatestRelease, loadPreview, loadFile } from "./loader.js";
-import { VERSION } from "./version.js";
+import { findProject, loadResources, loadChecks, loadMachine, loadPreview, loadFile } from "./loader.js";
 import * as W from "../w98.js";
 
 const PANEL = "space-tools"; // the layout node the toggle shows and hides; hidden state is the layout's, so it survives space switches
@@ -38,8 +35,7 @@ function outOfSight() {
 }
 const RECENT = "skillshare.recent.v1"; // install sources, newest first
 const IN_SYNC_VIEW = "skillshare.inSyncView.v1"; // "list", or unset for In sync skills/agents grouped by source
-const UPDATING = "skillshare.panelUpdate.v1"; // { to, at } while the panel replaces its own files, for the build that loads after
-const POLL = 20000, CHECK_EVERY = 10 * 60 * 1000, RELEASE_EVERY = 60 * 60 * 1000, MACHINES_POLL = 60000, NOTICE_MS = 4000, PROBLEM_MS = 8000;
+const POLL = 20000, CHECK_EVERY = 10 * 60 * 1000, MACHINES_POLL = 60000, NOTICE_MS = 4000, PROBLEM_MS = 8000;
 // Every notice leaves by itself; a problem stays twice as long so it can be read.
 const expired = (n) => Date.now() - n.at > (n.kind === "warn" || n.kind === "error" ? PROBLEM_MS : NOTICE_MS);
 const PATHS = 'PATH="$HOME/.local/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH';
@@ -78,7 +74,7 @@ function S() {
   return { dialog: 11, title: 11, body: 11, button: 11, secondary: 11, label: 11 };
 }
 const mono = () => W.mono()[0];
-const MONO_SIZE = () => W.mono()[1]; // the DOS font is drawn for 16 px, the Mac skin's Monaco for 10
+const MONO_SIZE = () => W.mono()[1]; // the DOS font is drawn for 16 px
 
 // ---- Look (Herdr theme tokens only) ----
 
@@ -265,7 +261,6 @@ export default class Skillshare extends View {
     this.ctx = null; this.project = null; this.raw = {}; this.items = []; this.pending = []; this.git = null; this.loading = false; this.loadedAt = 0;
     this.checks = {}; this.checkedAt = 0; this.nextRequest = channel.listen(); this.shownNotice = null;
     this.lastAgent = null; this.machines = {}; this.machinesAt = 0; this.version = null; this.token = 0;
-    this.latest = null; this.latestAt = 0;
     this.filter = InputState.new({ placeholder: "Filter by name or source" });
     this.filter.on("change", (_e, cx) => { this.query = this.filter.value(); cx.notify(); });
     // No work while the panel is out of sight (outOfSight); showing it again refreshes (see render).
@@ -273,20 +268,6 @@ export default class Skillshare extends View {
     cx.timer.every(POLL, (cx) => {
       if (hidden()) return;
       if (!this.busyAt(this.ctx?.on)) this.refresh(cx, false);
-      if (Date.now() - this.latestAt > RELEASE_EVERY) this.checkRelease(cx);
-    });
-    // Herdr reloads the panel as an update saves its files, which ends the build that started it
-    // before it can report. The build the update installed reports for it.
-    later(cx, (cx) => {
-      const state = updateState(shared(UPDATING), VERSION);
-      if (!state) return;
-      setShared(UPDATING, null);
-      if (state === "done") {
-        // The lock is the ended build's unless other work took it since.
-        if (/^Updating the panel/.test(channel.textAt(EVERY) ?? "")) channel.release(EVERY);
-        channel.say("done", `Updated the panel to v${VERSION}`);
-      }
-      cx.notify();
     });
     cx.timer.every(1000, (cx) => {
       const n = channel.notice();
@@ -345,15 +326,6 @@ export default class Skillshare extends View {
     });
   }
 
-  // Whether a newer skillshare release exists, and so a newer panel.
-  checkRelease(cx) {
-    this.latestAt = Date.now();
-    cx.spawn(async (cx) => {
-      const tag = await loadLatestRelease(machineIO(cx));
-      if (tag) { this.latest = tag; cx.notify(); }
-    });
-  }
-
   rebuild() {
     const read = Object.entries(this.raw).flatMap(([scope, r]) => buildItems(scope, { ...r, ...(this.checks[scope] ?? {}) }));
     this.items = shownRows(read, this.pending, this.ctx?.on, this.project);
@@ -373,15 +345,12 @@ export default class Skillshare extends View {
       cx.notify(); return;
     }
     if (!channel.claim(req.on, "Working…")) { if (req.op !== "refresh") channel.say("warn", "skillshare is busy on that machine; try again when it finishes"); return; }
-    if (req.op === "panel") setShared(UPDATING, { to: req.to, at: Date.now() });
     this.pending.push(req); this.rebuild(); cx.notify();
     const drop = () => { this.pending = this.pending.filter((r) => r !== req); this.rebuild(); };
     cx.spawn(async (cx) => {
       const step = (text) => { channel.step(req.on, text); cx.notify(); };
       try {
         const res = await operate(req, { ...machineIO(cx, { lock: req.on }), step });
-        // Still here, so this build reports; a build ended by the reload leaves the record for the next.
-        if (req.op === "panel") setShared(UPDATING, null);
         if (res.conflict !== undefined) { this.stopped = res.conflict; if (res.conflict) this.openConflict(); }
         if (res.overlay) openDialog({ width: 620, height: 520, props: { role: "text", ...res.overlay } });
         if (res.machines) this.machinesAt = 0;
@@ -451,9 +420,6 @@ export default class Skillshare extends View {
     if (shownNow && this.wasHidden && ctx) later(cx, (cx) => this.refresh(cx, false));
     this.wasHidden = !shownNow;
     const folderName = ctx ? (this.project ?? ctx.folder).split("/").filter(Boolean).pop() || "~" : null;
-    // Offered only while nothing runs: the reload ends every job's poll. The update then holds
-    // every machine's lock (EVERY), so nothing starts until the reloaded panel gives it back.
-    const newPanel = channel.busyText() ? null : panelUpdate(VERSION, this.latest);
     const where = ctx ? `${this.project ? folderName : this.projectKnown ? "global" : folderName} · ${ctx.on ?? "this computer"}` : null;
     const u = W.unit();
     return W.page(u, v_flex().id("skillshare").track_focus(this.handle).size_full().min_h(0).overflow_hidden()
@@ -463,7 +429,6 @@ export default class Skillshare extends View {
         .child(div().flex_none().font_weight(700).child("skillshare"))
         .when(Boolean(this.version), (el) => el.child(div().flex_none().child(`v${String(this.version).replace(/^v/, "")}`)))
         .child(div().flex_1())
-        .when(Boolean(newPanel), (el) => el.child(secondary("panel-update", "Update panel", t, () => openDialog({ width: 440, height: 250, props: { role: "panelupdate", from: VERSION, to: newPanel } }), { h: 24, px: 8, size: S().label })))
         .children([where ? W.well(u, div().truncate().child(where), { pad: [1, 4] }).min_w(0) : null].filter(Boolean)))
       .child(W.etch(u))
       .child(h_flex().flex_none().px(6).py(3).gap(0).items_center()
@@ -1097,13 +1062,6 @@ export default class Skillshare extends View {
       const go = () => { request({ op: "upgrade", on: p.on, label: p.label }); close(); };
       return dialogFrame(t, "upgrade", this.handle, `Update skillshare on ${p.label}?`,
         [note(t, `Replaces skillshare v${String(p.from ?? "?").replace(/^v/, "")} with v${String(p.to).replace(/^v/, "")} on ${p.label} (skillshare upgrade --cli).`, t.foreground)],
-        [dialogButton("cancel", "Cancel", t, close), dialogButton("go", "Update", t, go, "primary")], close, go);
-    }
-    if (p.role === "panelupdate") {
-      const go = () => { request({ op: "panel", on: EVERY, from: p.from, to: p.to }); close(); };
-      return dialogFrame(t, "panelupdate", this.handle, `Update the panel to ${p.to}?`,
-        [note(t, `Replaces the skillshare panel v${p.from} in Herdr's mods folder on this computer with the one skillshare ${p.to} ships. The panel reloads when it is done.`, t.foreground),
-          note(t, `The files it replaces are kept in the panel's .bak-update-${p.from} folder. Changes you made to them are not carried over. A panel installed from Skillshare's Plugins page is updated there instead (skillshare plugin update skillshare).`)],
         [dialogButton("cancel", "Cancel", t, close), dialogButton("go", "Update", t, go, "primary")], close, go);
     }
     if (p.role === "text") {

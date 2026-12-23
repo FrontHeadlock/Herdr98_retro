@@ -89,3 +89,17 @@ test("ghProblem says what to do", () => {
   assert.match(p.ghProblem(new Error("No such file or directory (os error 2)")), /was not found/);
   assert.equal(p.ghProblem(new Error("GraphQL: rate limited\nmore")), "GraphQL: rate limited");
 });
+
+test("ghMissing: only a gh that is not installed; GH_MISSING says it is optional and how to get it", () => {
+  assert.equal(p.ghMissing(new Error("No such file or directory (os error 2)")), true);
+  assert.equal(p.ghMissing(new Error("env: gh: No such file or directory")), true);
+  assert.equal(p.ghMissing(new Error("To get started with GitHub CLI, please run:  gh auth login")), false);
+  assert.equal(p.ghMissing(new Error("none of the git remotes configured for this repository point to a known GitHub host")), false);
+  assert.equal(p.ghMissing(new Error("no pull request found for branch x")), false);
+  assert.equal(p.GH_MISSING.title, "The GitHub CLI (gh) is not installed");
+  assert.deepEqual(p.GH_MISSING.lines, [
+    "Pull requests are optional: the rest of the Git tab works without it.",
+    "Install it with: brew install gh",
+    "Then run gh auth login in a terminal and press Refresh.",
+  ]);
+});

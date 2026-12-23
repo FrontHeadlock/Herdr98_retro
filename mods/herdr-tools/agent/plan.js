@@ -70,10 +70,10 @@ export function launch(form) {
   return { command: "tab.new", args };
 }
 
-/** One line that says what Start will do, for the dialog's foot. `words`: what the skin calls a tab and a space. */
-export function summary(form, spaceName, home, words = { tab: "tab", space: "space" }) {
+/** One line that says what Start will do, for the dialog's foot. */
+export function summary(form, spaceName, home) {
   const a = form.agent?.name ?? "an agent", where = tilde(form.folder, home) || "?";
-  const place = form.place === "space" ? (String(form.name ?? "").trim() ? `a new ${words.space} "${String(form.name).trim()}"` : `a new ${words.space}`) : `a new ${words.tab} in ${spaceName || `this ${words.space}`}`;
+  const place = form.place === "space" ? (String(form.name ?? "").trim() ? `a new space "${String(form.name).trim()}"` : "a new space") : `a new tab in ${spaceName || "this space"}`;
   return `${a} in ${where}, ${place}${form.background ? ", in the background" : ""}`;
 }
 
@@ -105,14 +105,14 @@ export function jobs(form) {
 const names = (list) => (list.length <= 2 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
 
 /** One line that says what Start will do with all the agents picked. */
-export function summaryAll(form, spaceName, home, words = { tab: "tab", space: "space" }) {
+export function summaryAll(form, spaceName, home) {
   const list = (form.agents ?? []).map((a) => a.name), n = list.length;
-  if (n <= 1 && !form.worktree) return summary({ ...form, agent: form.agents?.[0] }, spaceName, home, words);
+  if (n <= 1 && !form.worktree) return summary({ ...form, agent: form.agents?.[0] }, spaceName, home);
   const typed = String(form.name ?? "").trim();
   const where = form.worktree ? (n > 1 ? "each in a new worktree" : "in a new worktree") : `in ${tilde(form.folder, home) || "?"}`;
   let place;
-  if (form.place === "space") place = form.worktree && n > 1 ? `a new ${words.space} each` : `${n > 1 ? "together in " : ""}a new ${words.space}${typed ? ` "${typed}"` : ""}`;
-  else place = `${n > 1 ? `a new ${words.tab} each` : `a new ${words.tab}`} in ${spaceName || `this ${words.space}`}`;
+  if (form.place === "space") place = form.worktree && n > 1 ? "a new space each" : `${n > 1 ? "together in " : ""}a new space${typed ? ` "${typed}"` : ""}`;
+  else place = `${n > 1 ? "a new tab each" : "a new tab"} in ${spaceName || "this space"}`;
   return `${names(list)} ${where}, ${place}${form.background ? ", in the background" : ""}`;
 }
 

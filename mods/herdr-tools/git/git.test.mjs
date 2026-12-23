@@ -43,10 +43,11 @@ test("parseStatus sorts the letters into one status per file", () => {
   assert.equal(by["ignored"], undefined);
 });
 
-test("parseStatus keeps the first files and still counts them all", () => {
-  const out = g.parseStatus(["## main", ...Array.from({ length: 30 }, (_, i) => ` M f${i}`)].join("\0"), 10);
-  assert.equal(out.files.length, 10);
-  assert.equal(out.total, 30);
+test("parseStatus keeps the first files and still counts them all; the staged ones and conflicts come first then", () => {
+  const read = (most) => g.parseStatus(["## main", ...Array.from({ length: 30 }, (_, i) => ` M f${i}`), "UU y", "M  z"].join("\0"), most);
+  assert.deepEqual([read(10).files.length, read(10).total], [10, 32]);
+  assert.deepEqual(read(4).files.map((f) => f.path), ["y", "z", "f0", "f1"]);
+  assert.deepEqual(read(32).files.slice(-3).map((f) => f.path), ["f29", "y", "z"], "all of them: in git's order");
 });
 
 test("parseNumstat adds up several outputs and marks binary files", () => {
@@ -78,7 +79,8 @@ test("a viewed mark holds until the file's counts or its change number move", ()
   assert.equal(g.isViewed(marks, fk, { ...fresh, add: 12 }), true);
 });
 
-test("marks are capped, and a file written again loses its mark", () => {
+test("marks are capped, at no less than one repository can list, and a file written again loses its mark", () => {
+  assert.ok(g.VIEWED_MOST >= g.MOST_FILES);
   let marks = {};
   for (let i = 0; i < g.VIEWED_MOST + 20; i++) marks = g.setViewed(marks, g.fileKey(null, "/r", `f${i}`), { add: 1, del: 0 }, true);
   assert.equal(Object.keys(marks).length, g.VIEWED_MOST);
@@ -108,6 +110,21 @@ test("neighbor goes round the list and nextUnviewed skips viewed files", () => {
 // ---- against a real repository: what this git prints is what the parsers get in the app
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" } });
+
+test("a file's diff is that file's only, whatever git would read its name as", () => {
+  const dir = mkdtempSync(join(tmpdir(), "desk-git-test-")), names = ["app/[id]/page.tsx", "app/i/page.tsx"];
+  const write = (text) => names.forEach((name) => { mkdirSync(join(dir, name, ".."), { recursive: true }); writeFileSync(join(dir, name), text); });
+  try {
+    git(dir, "init", "-q", "-b", "main");
+    write("one\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "first");
+    write("two\n");
+    assert.equal(git(dir, ...g.READ, "diff", "--name-only", "--", names[0]), `${names[0]}\n`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("a real repository: status, counts and a file's diff", () => {
   const dir = mkdtempSync(join(tmpdir(), "desk-git-test-"));

@@ -58,8 +58,8 @@ def procs():
  nc=os.cpu_count() or 1; top=lambda i:sorted(agg.items(),key=lambda kv:-kv[1][i])[:3]
  out['procs']={'cpu':[{'n':n,'v':round(a[0]/nc,1),'c':a[2]} for n,a in top(0)],'mem':[{'n':n,'v':round(a[1]/1024),'c':a[2]} for n,a in top(1)]}
 def temp():
- th=sh('/usr/bin/pmset','-g','therm'); lim=re.search(r'CPU_Speed_Limit\s*=\s*(\d+)',th); lvl=re.search(r'[Tt]hermal [Ww]arning [Ll]evel\s*=\s*(\d+)',th)
- out['therm']=int(lim[1]) if lim else 100; out['thermLevel']=int(lvl[1]) if lvl else 0
+ th=sh('/usr/bin/pmset','-g','therm'); lim=re.search(r'CPU_Speed_Limit\s*=\s*(\d+)',th)
+ out['therm']=int(lim[1]) if lim else 100
  try:
   cf=ctypes.CDLL('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'); io=ctypes.CDLL('/System/Library/Frameworks/IOKit.framework/IOKit'); V=ctypes.c_void_p
   cf.CFStringCreateWithCString.restype=V; cf.CFStringCreateWithCString.argtypes=[V,ctypes.c_char_p,ctypes.c_uint32]; cf.CFNumberCreate.restype=V; cf.CFNumberCreate.argtypes=[V,ctypes.c_int,V]
@@ -78,7 +78,7 @@ def temp():
    ev=io.IOHIDServiceClientCopyEvent(x,15,0,0) if ('tdie' in name or name.startswith('pACC') or name.startswith('eACC')) else None
    t=io.IOHIDEventGetFloatValue(ev,15<<16) if ev else None
    if t is not None and 0<t<130: dies.append(t)
-  if dies: out['cpuTemp']=round(max(dies),1); out['cpuTempAvg']=round(sum(dies)/len(dies),1)
+  if dies: out['cpuTemp']=round(max(dies),1)
  except Exception: pass
  tp=re.search(r'(\d+)\s*$',sh('/usr/bin/notifyutil','-g','com.apple.system.thermalpressurelevel').strip()); out['thermPressure']=int(tp[1]) if tp else None
 def one(h):
@@ -86,8 +86,8 @@ def one(h):
  try: pr=subprocess.run(['/sbin/ping','-n','-q','-c','5','-i','0.2','-t','3',h],capture_output=True,text=True,timeout=8); r=pr.stdout
  except Exception: r=''; pr=None
  if pr is not None and 'sendto' in pr.stderr and ' 0 packets received' in r: return {'blocked':True,'loss':100.0}
- l=re.search(r'([\d.]+)% packet loss',r); a=re.search(r'= [\d.]+/([\d.]+)/([\d.]+)/([\d.]+)',r)
- return {'loss':float(l[1]) if l else 100.0,'avg':float(a[1]) if a else None,'max':float(a[2]) if a else None,'jit':float(a[3]) if a else None}
+ l=re.search(r'([\d.]+)% packet loss',r); a=re.search(r'= [\d.]+/([\d.]+)/([\d.]+)/',r)
+ return {'loss':float(l[1]) if l else 100.0,'avg':float(a[1]) if a else None,'max':float(a[2]) if a else None}
 # One A-record query, answered with no error: its time in ms, else None.
 def dnsq(server,name):
  q=struct.pack('>HHHHHH',random.randrange(65536),0x0100,1,0,0,0)+b''.join(bytes([len(l)])+l.encode() for l in name.split('.'))+b'\0'+struct.pack('>HH',1,1)
@@ -139,11 +139,13 @@ const minute = (t) => Math.floor(t / 60000);
  * What to measure now: `{ main: [jobs] | null, ping: boolean }`.
  * `st`: closed (the whole panel is hidden), shown (the System tab is the one in view), names (the static names
  * are known), last (start of the last main reading), soon (the last reading had nothing to compare its CPU
- * counters with), lastTemp, lastPing (ms), mainBusy, pingBusy.
+ * counters with), lastTemp, lastPing (ms), mainBusy, pingBusy, net (false: the person turned the probes off).
  * While the tab is in view: the quick readings every 15 s. Otherwise (another tab, the panel closed, the window
- * hidden) one quick reading a minute, so the temperature graph has no gap. The network probes
+ * hidden) only the temperature, once a minute, so its graph has no gap: nobody sees the CPU, memory, disk and
+ * program readings then, and they cost five more programs a run. They are read again the moment the tab shows. The network probes
  * run once a minute whatever is shown, for as long as the layout runs: a latency graph with holes for every
- * minute spent on another tab told nothing about those minutes.
+ * minute spent on another tab told nothing about those minutes. They are the one thing here that leaves the Mac
+ * (pings to the router and 1.1.1.1, three DNS queries), so they can be turned off: then nothing is sent.
  */
 export function due(st, now) {
   let main = null;
@@ -154,8 +156,8 @@ export function due(st, now) {
       // A clock set back leaves `last` in the future: that is due, not an hour's wait.
       const since = now - (st.last ?? 0);
       if (since >= wait || since < 0) main = jobs;
-    } else if (minute(now) !== minute(st.lastTemp ?? 0)) main = jobs;
+    } else if (minute(now) !== minute(st.lastTemp ?? 0)) main = ["temp"];
   }
-  const ping = !st.pingBusy && minute(now) !== minute(st.lastPing ?? 0);
+  const ping = st.net !== false && !st.pingBusy && minute(now) !== minute(st.lastPing ?? 0);
   return { main, ping };
 }

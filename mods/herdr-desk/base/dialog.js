@@ -6,7 +6,7 @@
 //   shutdown  Shut Down Herdr: stand by, shut down, restart, MS-DOS mode
 //   logoff    back to the main layout
 //   about     About Herdr 98
-//   taskman   Close Program: every terminal, End Task kills it
+//   taskman   Close Program: every terminal, End Task kills the selected one after a question
 //   display   Display Properties: scale, desktop color, sounds, assistant
 //   datetime  Date/Time Properties
 //   mycomputer, network, bin: Explorer-ish windows
@@ -15,13 +15,12 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
-  props, closeOverlay, run, shared, setShared, terminals, spaces, agents, updates, hc, layout, openOverlay, home, settings,
+  props, closeOverlay, run, shared, setShared, terminals, spaces, agents, updates, hc, layout, openOverlay, settings,
 } from "herdr";
 import {
-  C, ASSETS, FONT, DOS, unit, root, win, bevel, button, field, well, label, plain, icon, programIcon, sfx, perform, etch,
-  scale, gradient, openDialog, dosPath, setApp,
+  C, ASSETS, MONTHS, DOS, unit, root, win, bevel, button, field, well, label, icon, programIcon, sfx, perform, etch,
+  gradient, openDialog, userName,
 } from "./kit.js";
-import { userName } from "./taskbar.js";
 
 const KIND_TITLE = {
   run: "Run",
@@ -54,22 +53,25 @@ export default class Dialog {
     this.choice = 0;
     this.sel = 0;
     this.page = 0;
+    this.changes = {}; // Display Properties: what was picked and not applied yet, by its shared key
     this.machines = [];
     this.machine = null;
     if (this.kind === "run" && p.value === undefined) {
       const hist = shared("win98.run") ?? [];
       this.text = hist[0] ?? "";
     }
-    if (this.kind === "confirm" || this.kind === "message") sfx(p.icon === "error" ? "chord" : p.icon === "question" ? "ding" : "ding");
+    if (this.kind === "confirm" || this.kind === "message") sfx(p.icon === "error" ? "chord" : "ding");
     if (this.kind === "shutdown" || this.kind === "logoff") sfx("ding");
     if ((this.kind === "prompt" && p.machines) || this.kind === "network")
       cx.spawn(async (cx) => {
         try {
           const r = await hc(["machine", "ls", "--json"]);
           this.machines = r.code === 0 ? (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary) : [];
-        } catch {}
+        } catch { /* hc did not answer: only this computer is offered */ }
         cx.notify();
       });
+    // Close Program: the address of the selected terminal, not its row: the rows move up as terminals end.
+    if (this.kind === "taskman") this.picked = this.tasks()[0]?.address;
     if (this.kind === "screen") this.screen(cx);
     if (this.kind === "datetime") cx.timer.every(1000, (cx) => cx.notify());
   }
@@ -168,14 +170,19 @@ export default class Dialog {
       else if (m.control && e.key === "w") this.text = this.text.replace(/\S+\s*$/, "");
       else if (m.control && e.key === "a") this.fresh = true;
       else if (e.key_char && !m.control && !m.platform) this.text = (this.fresh ? "" : this.text) + e.key_char;
-      else if (e.key === "left" && this.machines.length) this.pickMachine(-1);
-      else if (e.key === "right" && this.machines.length) this.pickMachine(1);
+      // Not Left and Right: one presses those to mend the name.
+      else if (e.key === "up" && this.machines.length) this.pickMachine(-1);
+      else if (e.key === "down" && this.machines.length) this.pickMachine(1);
       else return;
       if (!(m.control && e.key === "a")) this.fresh = false;
-    } else if (this.kind === "shutdown" || this.kind === "taskman") {
-      const n = this.kind === "shutdown" ? 4 : this.tasks().length;
-      if (e.key === "down") (this.kind === "shutdown" ? (this.choice = (this.choice + 1) % n) : (this.sel = Math.min(n - 1, this.sel + 1)));
-      else if (e.key === "up") (this.kind === "shutdown" ? (this.choice = (this.choice + n - 1) % n) : (this.sel = Math.max(0, this.sel - 1)));
+    } else if (this.kind === "shutdown") {
+      if (e.key === "down") this.choice = (this.choice + 1) % 4;
+      else if (e.key === "up") this.choice = (this.choice + 3) % 4;
+      else return;
+    } else if (this.kind === "taskman") {
+      const tasks = this.tasks(), at = tasks.findIndex((t) => t.address === this.picked);
+      if (e.key === "down") this.picked = tasks[Math.min(tasks.length - 1, at + 1)]?.address;
+      else if (e.key === "up") this.picked = tasks[Math.max(0, at - 1)]?.address;
       else return;
     } else return;
     cx.stop_propagation();
@@ -211,11 +218,22 @@ export default class Dialog {
         this.close();
         run("layout.switch", { name: "main" });
         return;
-      case "taskman":
-        return this.endTask();
+      case "display":
+        this.apply();
+        this.close();
+        return;
       default:
         this.close();
     }
+  }
+
+  // Display Properties: OK and Apply. The other ways out only close, which drops what was picked.
+  apply() {
+    for (const [key, value] of Object.entries(this.changes)) {
+      if (key === "win98.desktop") setDesktop(value);
+      else setShared(key, value);
+    }
+    this.changes = {};
   }
 
   runIt() {
@@ -250,12 +268,14 @@ export default class Dialog {
       .map((t) => ({ address: t.address, name: t.program?.name ?? t.name ?? t.address, program: t.program, status: t.status }));
   }
 
-  endTask() {
-    const t = this.tasks()[this.sel];
-    if (!t) return;
-    run("terminal.kill", { terminal: t.address });
-    sfx("chord");
-    this.sel = Math.max(0, this.sel - 1);
+  // It cannot be undone and an agent may be at work there: asks first, and Enter is No.
+  endTask(t) {
+    openDialog("confirm", {
+      title: "End Task",
+      icon: "warning",
+      text: `Are you sure you want to end '${t.name}' (${t.address})?\nIts program will be ended, with what it is doing.`,
+      buttons: [{ label: "&Yes", act: { run: ["terminal.kill", { terminal: t.address }], sound: "chord" } }, { label: "&No", default: true }],
+    });
   }
 
   // ---- pieces
@@ -376,7 +396,8 @@ export default class Dialog {
         this.buttons(
           u,
           bs.map((b, i) =>
-            this.btn(u, `b${i}`, b.label, () => {
+            this.btn(u, `b${i}`, b.label, (e) => {
+              if (e.click_count > 1) return; // the second click of the double click that opened this is no answer
               this.close();
               perform(b.act);
             }, { default: b.default }),
@@ -493,23 +514,22 @@ export default class Dialog {
   }
 
   renderTaskman(u) {
-    const tasks = this.tasks();
-    if (this.sel >= tasks.length) this.sel = Math.max(0, tasks.length - 1);
+    const tasks = this.tasks(), picked = tasks.find((t) => t.address === this.picked); // none once it has ended
     const list = v_flex()
       .id("tasks")
       .h(u(150))
       .overflow_y_scroll()
       .children(
-        tasks.map((t, i) =>
+        tasks.map((t) =>
           h_flex()
             .id(`task-${t.address}`)
             .h(u(16))
             .px(u(2))
             .gap(u(4))
             .items_center()
-            .when(i === this.sel, (el) => el.bg(C.select).text_color(C.selectText))
+            .when(t === picked, (el) => el.bg(C.select).text_color(C.selectText))
             .on_click((e, cx) => {
-              this.sel = i;
+              this.picked = t.address;
               if (e.click_count >= 2) {
                 this.close();
                 run("agent.focus", { terminal: t.address });
@@ -518,7 +538,7 @@ export default class Dialog {
             })
             .child(programIcon(u, t.program, 16))
             .child(div().flex_1().truncate().child(`${t.name}${t.status ? ` (${t.status})` : ""}`))
-            .child(div().text_color(i === this.sel ? C.selectText : C.gray).child(t.address)),
+            .child(div().text_color(t === picked ? C.selectText : C.dim).child(t.address)),
         ),
       );
     return v_flex()
@@ -531,12 +551,14 @@ export default class Dialog {
       )
       .child(
         this.buttons(u, [
-          this.btn(u, "end", "&End Task", () => this.endTask(), { default: true }),
+          // The second click of a double click asks nothing more.
+          this.btn(u, "end", "&End Task", (e) => e.click_count > 1 || this.endTask(picked), { disabled: !picked }),
           this.btn(u, "sd", "Sh&ut Down", () => {
             this.close();
             openDialog("shutdown", {});
           }),
-          this.btn(u, "cancel", "Cancel", () => this.close()),
+          // Enter is this one, not End Task.
+          this.btn(u, "cancel", "Cancel", () => this.close(), { default: true }),
         ]),
       );
   }
@@ -575,9 +597,11 @@ export default class Dialog {
             );
         }),
       );
-    const desktop = shared("win98.desktop") ?? "#008080";
+    const now = (key) => (key in this.changes ? this.changes[key] : shared(key));
+    const pick = (key, value) => { this.changes[key] = value; };
+    const desktop = now("win98.desktop") ?? "#008080";
     const colors = [["(None)", "#008080"], ["Black", "#000000"], ["Navy", "#000080"], ["Plum", "#5c3566"], ["Forest", "#004000"], ["Clouds", "clouds"]];
-    const scaleNow = scale();
+    const scaleNow = now("win98.scale") === 2 ? 2 : 1;
     const page = [
       v_flex()
         .gap(u(8))
@@ -614,7 +638,10 @@ export default class Dialog {
                   .px(u(2))
                   .items_center()
                   .when(desktop === c, (el) => el.bg(C.select).text_color(C.selectText))
-                  .on_click(() => setDesktop(c))
+                  .on_click((_e, cx) => {
+                    pick("win98.desktop", c);
+                    cx.notify();
+                  })
                   .child(n),
               ),
             ),
@@ -624,18 +651,20 @@ export default class Dialog {
       v_flex()
         .gap(u(10))
         .p(u(6))
-        .child(this.check(u, "snd", "Play &sounds (startup, dialogs, games)", shared("win98.mute") !== true, () => setShared("win98.mute", shared("win98.mute") !== true)))
-        .child(this.check(u, "clippy", "Show the &Office Assistant", shared("win98.clippy") !== "off", () => setShared("win98.clippy", shared("win98.clippy") === "off" ? "on" : "off")))
+        .child(this.check(u, "snd", "Play &sounds (startup, dialogs, games)", now("win98.mute") !== true, () => pick("win98.mute", now("win98.mute") !== true)))
+        .child(this.check(u, "clippy", "Show the &Office Assistant", now("win98.clippy") !== "off", () => pick("win98.clippy", now("win98.clippy") === "off" ? "on" : "off")))
+        // Herdr98_retro: the boot screen and the welcome on starting Herdr (desk98/taskbar.js, boot).
+        .child(this.check(u, "boot", "Show the &boot screen when Herdr starts", now("win98.bootscreen") !== "off", () => pick("win98.bootscreen", now("win98.bootscreen") === "off" ? "on" : "off")))
         .child(etch(u))
-        .child(v_flex().text_color(C.gray).children(lines("Sounds also follow Herdr's own setting\n(Control Panel > Alerts)."))),
+        .child(v_flex().text_color(C.dim).children(lines("Sounds also follow Herdr's own setting\n(Control Panel > Alerts)."))),
       v_flex()
         .gap(u(10))
         .p(u(6))
         .child(label("Font size:"))
-        .child(this.radio(u, "s1", "&Small Fonts (pixel perfect)", scaleNow === 1, () => setShared("win98.scale", 1)))
-        .child(this.radio(u, "s2", "&Large Fonts (every pixel doubled)", scaleNow === 2, () => setShared("win98.scale", 2)))
+        .child(this.radio(u, "s1", "&Small Fonts (pixel perfect)", scaleNow === 1, () => pick("win98.scale", 1)))
+        .child(this.radio(u, "s2", "&Large Fonts (every pixel doubled)", scaleNow === 2, () => pick("win98.scale", 2)))
         .child(etch(u))
-        .child(v_flex().text_color(C.gray).children(lines(`Herdr's zoom is ${settings()?.zoom ?? 1}x; Herdr 98 draws whole\npixels at any zoom.`))),
+        .child(v_flex().text_color(C.dim).children(lines(`Herdr's zoom is ${settings()?.zoom ?? 1}x; Herdr 98 draws whole\npixels at any zoom.`))),
     ][this.page];
     return v_flex()
       .p(u(8))
@@ -645,9 +674,12 @@ export default class Dialog {
       .child(div().h(u(10)))
       .child(
         this.buttons(u, [
-          this.btn(u, "ok", "OK", () => this.close(), { default: true }),
+          this.btn(u, "ok", "OK", () => this.ok(), { default: true }),
           this.btn(u, "cancel", "Cancel", () => this.close()),
-          this.btn(u, "apply", "&Apply", null, { disabled: true }),
+          this.btn(u, "apply", "&Apply", (_e, cx) => {
+            this.apply();
+            cx.notify();
+          }, { disabled: !Object.keys(this.changes).length }),
         ], "end"),
       );
   }
@@ -683,12 +715,11 @@ export default class Dialog {
           ),
         ),
       );
-    const month = d.toLocaleDateString("en-US", { month: "long" });
-    const time = d.toLocaleTimeString("en-US");
+    const month = MONTHS[d.getMonth()];
+    const [hours, minutes, seconds] = [d.getHours(), d.getMinutes(), d.getSeconds()], two = (n) => String(n).padStart(2, "0");
+    const time = `${hours % 12 || 12}:${two(minutes)}:${two(seconds)} ${hours < 12 ? "AM" : "PM"}`;
     const offset = -d.getTimezoneOffset();
-    const offsetHours = String(Math.floor(Math.abs(offset) / 60)).padStart(2, "0");
-    const offsetMinutes = String(Math.abs(offset) % 60).padStart(2, "0");
-    const timeZone = `UTC${offset < 0 ? "-" : "+"}${offsetHours}:${offsetMinutes}`;
+    const timeZone = `UTC${offset < 0 ? "-" : "+"}${two(Math.floor(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`;
     return v_flex()
       .p(u(10))
       .gap(u(10))
@@ -747,7 +778,7 @@ export default class Dialog {
             .h(u(200))
             .id("ex-scroll")
             .overflow_y_scroll()
-            .child(items.length ? grid : div().p(u(10)).text_color(C.gray).child("This folder is empty.")),
+            .child(items.length ? grid : div().p(u(10)).text_color(C.dim).child("This folder is empty.")),
           { pad: [0, 0] },
         ),
       )

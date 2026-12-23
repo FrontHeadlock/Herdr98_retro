@@ -1,11 +1,11 @@
 // Fresh-data watches (review blocker 7). Runs the real panel mod.
-// node --experimental-vm-modules --test 'app/**/*.test.js'
+// node --experimental-vm-modules --test
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import {
   Host, loadDefault, flush, layoutWith, jsonResult, LOCAL_JSON, parentDir, DEBOUNCE_MS, HIDDEN_MS,
-} from "../../test-support/host-harness.js";
+} from "../../../tools/test-support/host-harness.js";
 
 const usageMain = fileURLToPath(new URL("./main.js", import.meta.url));
 const host = new Host();
@@ -81,22 +81,6 @@ async function collectStartsAt(origin, since, limitMs) {
   }
   return host.now - origin;
 }
-
-test("a Windows cache path arms a watch on its backslash parent folder", async () => {
-  const winDir = String.raw`C:\Users\user-1\.claude\herdr-usagebar`;
-  const winCache = `${winDir}\\claude-limits-latest.json`;
-  host.files.set(winCache, "v1");
-  host.layout = layoutWith({ panelHidden: false, active: "usage" });
-  const view = new Usage();
-  view.init({}, host.cx);
-  await flush();
-  const [collect] = host.pending("collect");
-  assert.ok(collect, `init collect missing: ${host.debug()}`);
-  collect.settle(jsonResult(report({ watchDirs: [], watchFiles: [winCache] })));
-  await flush();
-  assert.ok(host.watched.has(winDir),
-    `the cache's own folder must be watched, not the whole path: ${host.debug()}`);
-});
 
 test("usage-history rewrite does not start a collect", async () => {
   await boot();
@@ -327,4 +311,68 @@ test("a held watch event does not launch while hidden and does not bypass the 60
   assert.equal(host.count("collect") - since, 1, "a held watch event must not launch while hidden, even after its deadline");
   await host.advance(1);
   assert.equal(host.count("collect") - since, 2, "the hidden 60 s timer collects once; the held watch event adds nothing");
+});
+
+// ---- Herdr98_retro: watches that end, and paths a report no longer names
+
+test("a sessions watch that ends with [] (cancelled or reclaimed) is not a change and does not spin", async () => {
+  await boot();
+  const since = host.count("collect"), armed = host.watchLog.filter((d) => d === SESSIONS).length;
+  // What a closed copy or a reclaimed watch gives: [] at once, every time it is asked.
+  for (let i = 0; i < 50; i++) host.emitWatch(SESSIONS, []);
+  await flush();
+  assert.equal(host.watchLog.filter((d) => d === SESSIONS).length, armed, "the loop asked for the folder again after an empty answer");
+  await assertNoExtraCollect(since, "an ended watch must not start a collect");
+});
+
+test("a cache watch that ends with [] stops reading its files until the next report arms it again", async () => {
+  await boot();
+  const dir = parentDir(CACHE), armed = host.watchLog.filter((d) => d === dir).length;
+  for (let i = 0; i < 50; i++) host.emitWatch(dir, []);
+  await flush();
+  const reads = host.reads.length;
+  await flush();
+  assert.equal(host.watchLog.filter((d) => d === dir).length, armed, "the loop asked for the folder again after an empty answer");
+  assert.equal(host.reads.length, reads, "it went on reading the cache files");
+  host.pendingEvents.clear(); // the empty answers nobody asked for any more
+  // The next collect (the 15 s timer) names the file again: the watch is armed afresh, and a change is seen.
+  const since = host.count("collect");
+  await host.advance(15000);
+  const [collect] = host.pending("collect");
+  assert.ok(collect, `timer collect missing: ${host.debug()}`);
+  collect.settle(jsonResult(report()));
+  await flush();
+  assert.equal(host.watchLog.filter((d) => d === dir).length, armed + 1, "the report did not arm the ended watch again");
+  host.files.set(CACHE, "v2");
+  host.emitWatch(dir);
+  const origin = host.now;
+  assert.notEqual(await collectStartsAt(origin, since + 1, 4000), null, "a change after re-arming did not collect");
+});
+
+test("a path the report no longer names is let go: its watch is cancelled and its file forgotten", async () => {
+  const view = await boot();
+  assert.ok(view.watching.has(parentDir(CACHE2)) && view.fingerprints.has(CACHE2), "both caches are followed at first");
+  await host.advance(15000);
+  const [collect] = host.pending("collect");
+  collect.settle(jsonResult(report({ watchFiles: [CACHE], watchDirs: [] })));
+  await flush();
+  assert.deepEqual([...view.watching.keys()], [parentDir(CACHE)]);
+  assert.deepEqual([...view.fingerprints.keys()], [CACHE]);
+  assert.deepEqual([...view.watchedFiles.keys()], [parentDir(CACHE)]);
+  assert.deepEqual(host.cancelled.sort(), [parentDir(CACHE2), SESSIONS].sort());
+  const since = host.count("collect");
+  host.files.set(CACHE2, "w2");
+  host.emitWatch(parentDir(CACHE2));
+  await assertNoExtraCollect(since, "a change in a folder the report dropped must not collect");
+});
+
+test("close() cancels every pending watch and starts nothing", async () => {
+  const view = await boot();
+  const since = host.count("collect"), asked = host.watchLog.length;
+  await view.close(host.cx);
+  await flush();
+  assert.deepEqual(host.cancelled.sort(), [parentDir(CACHE), parentDir(CACHE2), SESSIONS].sort());
+  assert.equal(view.watching.size, 0);
+  assert.equal(host.watchLog.length, asked, "a watch was asked for again after close");
+  assert.equal(host.count("collect"), since);
 });

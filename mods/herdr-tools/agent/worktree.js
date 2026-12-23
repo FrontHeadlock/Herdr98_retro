@@ -28,7 +28,7 @@ export const branchFor = (typed, agentKey, several) => {
 /** The worktrees folder from Herdr's settings.json text (`worktrees.directory`, default ~/.herdr/worktrees). */
 export function treesRoot(settingsText, home) {
   let directory = "~/.herdr/worktrees";
-  try { const d = JSON.parse(settingsText || "{}")?.worktrees?.directory; if (typeof d === "string" && d.trim()) directory = d.trim(); } catch {}
+  try { const d = JSON.parse(settingsText || "{}")?.worktrees?.directory; if (typeof d === "string" && d.trim()) directory = d.trim(); } catch { /* not JSON: the default folder */ }
   let path = directory;
   if (path === "~" || path.startsWith("~/")) path = String(home).replace(/\/+$/, "") + path.slice(1);
   if (!path.startsWith("/")) throw new Error("worktrees.directory in Herdr's settings must be a full path or start with ~/.");

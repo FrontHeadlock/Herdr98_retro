@@ -2,19 +2,10 @@
 // No herdr or gpui imports, so `node --test` can run it (model.test.js).
 // main.js holds the view and the herdr calls.
 
-// The command a toast runs to open this panel: the tab bar mod that hosts the
-// Usage button. local.json `openCommand` overrides it for layouts whose tab bar
-// is another clone (e.g. one combined with other mods).
-export const OPEN_COMMAND = "agent-usage-tabs.open-usage";
-
-// The program and arguments that run usagebar with the panel's config dir.
-// herdr-app's exec() takes no environment, so a POSIX host sets
-// HERDR_PLUGIN_CONFIG_DIR through /usr/bin/env. Windows has no /usr/bin/env:
-// a .exe binary gets usagebar's leading --config-dir flag instead.
-export function usagebarCommand(paths, args) {
-  const { binary, configDir } = paths;
-  if (/\.exe$/i.test(binary)) return { command: binary, args: ["--config-dir", configDir, ...args] };
-  return { command: "/usr/bin/env", args: [`HERDR_PLUGIN_CONFIG_DIR=${configDir}`, binary, ...args] };
+// What the panel says when local.json held a path it did not take, or "".
+export function refusedText(refused) {
+  if (!refused?.length) return "";
+  return `local.json: ${refused.join(" and ")} must be a full path${refused.includes("binary") ? ' (the binary\'s without "=")' : ""}. Using the default.`;
 }
 
 // Partial host icon overrides. Headings come from the report. A family with
@@ -28,22 +19,8 @@ export const HOST_ICON_OVERRIDES = {
   agy: { icon: "icons/antigravity.svg", tint: false },
 };
 
-function ownEntry(table, key) {
-  if (typeof key !== "string" || !Object.hasOwn(table, key)) return undefined;
-  return table[key];
-}
-
-export function hostIconSpec(family) {
-  return ownEntry(HOST_ICON_OVERRIDES, family) ?? { icon: GENERIC_USAGE_ICON, tint: true };
-}
-// herdr-app program keys that differ from usagebar's agent ids.
-export const AGENT_IDS = { antigravity: "agy", "cursor-agent": "cursor" };
-
-// Bar colours by the report's colour band.
-export const bandColors = (t) => ({ high: t.ansi2, mid: t.ansi3, low: t.ansi1 });
-
-// A bar's fill as a width; the report's fraction is clamped to 0-100%.
-export const fillWidth = (w) => `${Math.round(Math.max(0, Math.min(1, w.barFill)) * 1000) / 10}%`;
+export const hostIconSpec = (family) =>
+  Object.hasOwn(HOST_ICON_OVERRIDES, family ?? "") ? HOST_ICON_OVERRIDES[family] : { icon: GENERIC_USAGE_ICON, tint: true };
 
 // A v1 tag is already complete for compact rows and singletons. Only use
 // structured duration text under a heading; never split an older display tag.
@@ -74,14 +51,6 @@ export function quotaWindowRows(windows) {
   return rows;
 }
 
-// Width of the monospace window-tag column for one account: 24 px fits
-// standard 2-3 char tags ("5h", "7d", "30d"); wider bucket tags ("Fable 7d")
-// widen the column so every bar in the account stays aligned.
-export function windowTagWidth(windows) {
-  const longest = Math.max(3, ...(windows ?? []).map((w) => String(w?.tag ?? "").length));
-  return longest <= 3 ? 24 : longest * 7 + 6;
-}
-
 // The report's empty-list wording ("(no agent panes open)") as a title.
 export const emptyTitle = (message) => message.replace(/^\((.*)\)$/, "$1").replace(/^./, (c) => c.toUpperCase());
 
@@ -95,20 +64,6 @@ export function ago(ms, now) {
   if (min < 60) return `${min}m ago`;
   const h = Math.floor(min / 60);
   return h < 48 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
-}
-
-// The open agent panes, in the shape `--panes` takes. `agents` and `panes`
-// are herdr-app's agents() and panes() lists.
-export function openPanes(agents, panes) {
-  const byPane = new Map(panes.map((p) => [p.pane, p]));
-  return agents.map((a) => {
-    const key = a.program?.key ?? a.app ?? "";
-    // The pane share names a pane by its tab (or space and tab number when
-    // the tab is unnamed); usagebar adds the short terminal address only to
-    // tell two panes of one tab apart.
-    const label = /^\d+$/.test(a.tab_name ?? "") ? `${a.space_name} ${a.tab_name}` : a.tab_name || a.space_name;
-    return { paneId: a.address, agent: ownEntry(AGENT_IDS, key) ?? key, label, cwd: byPane.get(a.pane)?.cwd ?? null };
-  }).filter((p) => p.agent);
 }
 
 // A nonempty alsoInIndices list is the alias set. An omitted or empty list
@@ -166,6 +121,12 @@ export function groupName(g) {
 }
 
 export const accountTitle = (p) => p.profileLabel || p.accountLabel || p.label;
+
+/** What an account is called in the history and its graph: "codex|work", and "codex|work (2)" for the second of that name. */
+export function accountKey(g, p) {
+  const nth = g.members.filter((m) => accountTitle(m) === accountTitle(p)).indexOf(p);
+  return `${g.family}|${accountTitle(p)}${nth > 0 ? ` (${nth + 1})` : ""}`;
+}
 
 // Labels of folded profiles. Indices address report.providers and win when
 // nonempty; each label is the profile, account, or provider name. A missing
@@ -241,17 +202,23 @@ export function noDataText(p, homeDir) {
   return p.home ? `No usage yet · updates when ${agent} runs in ${tilde(p.home, homeDir)}` : "No usage yet";
 }
 
+// How long a reading has been stale: minutes up to an hour, then hours and days ("2d 7h"), which read at a
+// glance where "3320m" does not. No number from usagebar: just "stale".
+export function staleText(minutes) {
+  if (!Number.isFinite(minutes) || minutes < 0) return "stale";
+  const m = Math.floor(minutes), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), rest = m % 60;
+  const span = d ? (h ? `${d}d ${h}h` : `${d}d`) : h ? (rest ? `${h}h ${rest}m` : `${h}h`) : `${m}m`;
+  return `stale ~${span} ago`;
+}
+
 // The source / freshness line under an account.
 export function metaText(p, now, homeDir) {
   const stale = p.status === "stale";
   const parts = stale
-    ? [`stale ~${p.staleMinutes}m ago`, sourceText(p.source, homeDir)]
-    : p.windows.length ? [sourceText(p.source, homeDir), `updated ${ago(p.fetchedAtMs, now)}`] : [sourceText(p.source, homeDir)];
+    ? [staleText(p.staleMinutes), sourceText(p.source, homeDir)]
+    : p.windows?.length ? [sourceText(p.source, homeDir), `updated ${ago(p.fetchedAtMs, now)}`] : [sourceText(p.source, homeDir)];
   return parts.join(" · ");
 }
-
-// A note split into text and `code` parts: odd entries are code.
-export const calloutParts = (note) => note.split("`");
 
 // The one-line account name in the compact view.
 export function compactName(p, g) {
@@ -287,32 +254,18 @@ export function emptyStateTitle(report, error, all) {
   return all ? "No usage data yet" : "No agent panes open";
 }
 
-export function footerText(updatedAt, busy, everyMs) {
-  return updatedAt ? `Updated ${clock(updatedAt)} · every ${everyMs / 1000}s` : busy ? "Loading…" : "";
-}
+export const footerText = (updatedAt, everyMs) => (updatedAt ? `Updated ${clock(updatedAt)} · every ${everyMs / 1000}s` : "");
 
-// A failed usagebar run as a one-line message.
-export function errorText(message, binary, homeDir) {
-  return String(message).includes("No such file")
-    ? `usagebar not found at ${tilde(binary, homeDir)}: run scripts/herdr-app-install.sh`
-    : String(message);
-}
-
-// The toasts of `notify --json` as herdr-app notify() arguments. `report` is
-// the last collect report (it maps a provider to its family icon).
-export function toastNotifications(toasts, report, openCommand) {
-  const families = new Map((report?.providers ?? []).map((p) => [p.providerId, p.family]));
-  return (toasts ?? []).map((toast) => {
-    // A provider absent from this report has no family to icon. A mapped
-    // family without a host override uses the same glyph as the panel.
-    const mapped = families.has(toast.providerId);
-    const override = mapped ? ownEntry(HOST_ICON_OVERRIDES, families.get(toast.providerId)) : undefined;
-    return {
-      title: toast.title,
-      body: toast.body,
-      level: toast.level,
-      icon: mapped ? (override?.icon ?? GENERIC_USAGE_ICON) : undefined,
-      action: { name: openCommand ?? OPEN_COMMAND },
-    };
-  });
+// Herdr98_retro: usagebar is not installed, which is an ordinary state and not a failure: { title, lines } for
+// the panel to show in place of its list (w98.js, missing), or null for any other failure.
+export function missingUsagebar(message, binary, homeDir) {
+  if (!String(message?.message ?? message).includes("No such file")) return null;
+  return {
+    title: "usagebar is not installed",
+    lines: [
+      "The Usage tab is optional: the rest of Herdr98 works without it.",
+      `It looks for the program at ${tilde(binary, homeDir)}.`,
+      "Get it from the herdr-agent-usage releases (Update... below). Another place for it goes in usage/local.json.",
+    ],
+  };
 }

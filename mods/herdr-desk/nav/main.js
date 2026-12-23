@@ -2,81 +2,107 @@
 // panel-body stack, and a tab whose block the shown layout lacks is left out; × hides the whole space-tools column (layout.toggle:space-tools brings it back).
 // It also owns the usage toasts: every 15 s `usagebar notify --json` (every 60 s while the window is not presented:
 // minimized, covered, on another Space), posted with notify(); a click on one runs
-// `herdr-desk.open-usage`, which shows the Usage tab. usage-model.js is agent-usage's model.js, unchanged.
+// `herdr-desk.open-usage`, which shows the Usage tab. It asks less often when asking is pointless (poll.js): never
+// while the Usage tab's Alerts option is off, every 5 minutes while no agent is open or usagebar is not installed.
 
-import {View,div} from "gpui-kit";
-import {h_flex,v_flex} from "gpui-base";
-import {run,layout,agents,panes,exec,notify,nextCommand,readTextFile,home,appHome,window as appWindow} from "herdr";
-import {openPanes,toastNotifications,usagebarCommand} from "./usage-model.js";
-import {C,mac,unit,root,control,titleBar,windowTop,win98Icon} from "../w98.js";
+import { View, div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { run, agents, panes, exec, notify, nextCommand, readTextFile, home, appHome, window as appWindow, shared } from "herdr";
+import { LOCAL_JSON, usagebarPaths, usagebarCommand, openPanes } from "./usagebar.js";
+import { pollDue } from "./poll.js";
+import { C, unit, root, control, titleBar, windowTop, win98Icon, findBlock, own } from "../w98.js";
 
-const ALL=[["Explorer","explorer","folder-open"],["System","desk","computer"],["Skillshare","skills","programs"],["Usage","usage","taskman"],["Git","git","documents"]];
-const STACK="panel-body",PANEL="space-tools",TOAST_MS=15000,AWAY_EVERY=4; // ticks: 60 s while the window is out of sight
-const show=child=>{run("layout.select",{stack:STACK,child});run("layout.show",{id:PANEL})};
-function find(n,id){if(n?.id===id)return n;for(const c of n?.children??[]){const f=find(c,id);if(f)return f}return null}
+const ALL = [
+  ["Explorer", "explorer", "folder-open"],
+  ["System", "desk", "computer"],
+  ["Skillshare", "skills", "programs"],
+  ["Usage", "usage", "taskman"],
+  ["Git", "git", "documents"],
+];
+const STACK = "panel-body", PANEL = "space-tools";
+const TOAST_MS = 15000, AWAY_EVERY = 4; // ticks: 60 s while the window is out of sight
+const show = (child) => {
+  run("layout.select", { stack: STACK, child });
+  run("layout.show", { id: PANEL });
+};
 
-export default class DeskNav extends View{
- init(_,cx){
-  this.paths={binary:`${home()}/.local/bin/usagebar`,configDir:`${home()}/.config/agent-usage`,openCommand:"herdr-desk.open-usage"};
-  this.toastBusy=false;
-  cx.spawn(async()=>{for(;;){if(await nextCommand()==="open-usage")show("usage")}});
-  cx.spawn(async c=>{
-   try{this.paths={...this.paths,...JSON.parse((await readTextFile(`${appHome()}/mods/herdr-tools/usage/local.json`))??"{}"),openCommand:"herdr-desk.open-usage"}}catch{}
-   this.poll(c);
-  });
-  this.away=0;
-  cx.timer.every(TOAST_MS,c=>{
-   if(appWindow()?.visible===false){if((this.away=(this.away+1)%AWAY_EVERY)!==0)return}else this.away=0;
-   this.poll(c);
-  });
- }
- poll(cx){
-  if(this.toastBusy)return;this.toastBusy=true;
-  cx.spawn(async()=>{
-   try{
-    const {command,args}=usagebarCommand(this.paths,["notify","--json","--panes",JSON.stringify(openPanes(agents(),panes()))]);
-    const r=await exec(command,args,{on:null,timeout:15000});
-    if(r.code===0)for(const n of toastNotifications(JSON.parse(r.stdout).toasts,undefined,this.paths.openCommand))notify(n);
-   }catch{}
-   finally{this.toastBusy=false}
-  });
- }
- // The top of the panel's window: title bar (the shown tab's name, × hides the panel), then a Win98 tab strip.
- // The shown tab stands 2 px taller and covers the page's top edge, so it reads as one piece with the page
- // that the panel mods draw below (w98.js page()).
- render(){
-  const stack=find(layout(),STACK),have=new Set((stack?.children??[]).map(c=>c.id));
-  const TABS=have.size?ALL.filter(t=>have.has(t[1])):ALL.slice(0,4);
-  const u=unit(),active=stack?.active??"explorer";
-  const own=el=>el.on_mouse_down("left",(_,cx)=>cx.stop_propagation());
-  const tab=(name,id)=>{
-   const on=active===id,gap=n=>div().flex_none().h(u(n));
-   return own(h_flex().id(`nav-${id}`).flex_none().h(u(on?21:18)).when(!on,el=>el.mb(u(1)))
-      .child(v_flex().h_full().flex_none().w(u(1)).child(gap(2)).child(div().flex_1().bg(C.hi)))
-      .child(v_flex().h_full().flex_none().w(u(1)).child(gap(1)).child(div().flex_none().h(u(1)).bg(C.hi)).child(div().flex_1().bg(C.face)))
-    .child(v_flex().h_full().child(div().flex_none().h(u(1)).bg(C.hi)).child(div().flex_1().bg(C.face).px(u(5)).flex().items_center().pb(u(on?2:0)).child(name)))
-      .child(v_flex().h_full().flex_none().w(u(1)).child(gap(1)).child(div().flex_1().bg(C.shadow)))
-      .child(v_flex().h_full().flex_none().w(u(1)).child(gap(2)).child(div().flex_1().bg(C.dark)))
-    .on_click(()=>show(id)));
-  };
-  const strip=div().relative().flex_none().w_full().h(u(21))
-   .child(div().absolute().bottom(0).left(u(3)).right(u(3)).h(u(1)).bg(C.hi))
-   .child(h_flex().relative().size_full().items_end().pl(u(5)).children(TABS.map(([name,id])=>tab(name,id))));
-  if(mac()){
-   // System 7 has no tab strip: a row of names under the title bar, the shown one inverted, a line under the row.
-   const cell=(name,id)=>own(div().id(`nav-${id}`).flex_none().h_full().px(u(7)).flex().items_center().border_r(u(1)).border_color(C.dark)
-    .when(active===id,el=>el.bg(C.dark).text_color(C.white)).child(name).on_click(()=>show(id)));
-   const [title]=TABS.find(t=>t[1]===active)??TABS[0];
-   return root(u,windowTop(u,v_flex().size_full()
-    .child(titleBar(u,{id:"tools-title",title,right:control(u,"nav-close","close",()=>run("layout.hide",{id:PANEL}),"Close panel")}))
-    .child(h_flex().flex_1().min_h(0).border_b(u(1)).border_color(C.dark).children(TABS.map(([name,id])=>cell(name,id))))));
+export default class DeskNav extends View {
+  init(_, cx) {
+    this.toastBusy = false;
+    // lastPoll: when it last asked; missingAt: when usagebar last could not be started (poll.js, pollDue).
+    this.lastPoll = 0;
+    this.missingAt = 0;
+    cx.spawn(async () => {
+      for (;;) {
+        if ((await nextCommand()) === "open-usage") show("usage");
+      }
+    });
+    cx.spawn(async (c) => {
+      // The Usage tab says when local.json holds a path that is not taken; here the default is just used.
+      const local = await readTextFile(`${appHome()}/${LOCAL_JSON}`).catch(() => null);
+      this.paths = usagebarPaths(home(), local).paths;
+      this.poll(c);
+    });
+    this.away = 0;
+    cx.timer.every(TOAST_MS, (c) => {
+      if (appWindow()?.visible === false) {
+        if ((this.away = (this.away + 1) % AWAY_EVERY) !== 0) return;
+      } else this.away = 0;
+      this.poll(c);
+    });
   }
-  const [name,,ico]=TABS.find(t=>t[1]===active)??TABS[0];
-  const body=v_flex().flex_1().min_h(0).pt(u(1)).px(u(1))
-   .child(titleBar(u,{id:"tools-title",title:name,icon:win98Icon(u,ico,16),
-    right:own(div().child(control(u,"nav-close","close",()=>run("layout.hide",{id:PANEL}),"Close panel")))}))
-   .child(div().flex_1())
-   .child(div().mx(u(-1)).child(strip));
-  return root(u,windowTop(u,body));
- }
+  // Asks for toasts, unless that is pointless now: the toasts are off (the Usage tab's Alerts option, shared
+  // "desk98.alerts"), usagebar is not installed, or no agent is open (poll.js).
+  poll(cx) {
+    if (this.toastBusy || !this.paths) return;
+    const now = Date.now();
+    if (!pollDue({ alerts: shared("desk98.alerts") !== "off", agents: agents().length, last: this.lastPoll, missingAt: this.missingAt }, now)) return;
+    this.toastBusy = true;
+    this.lastPoll = now;
+    cx.spawn(async () => {
+      try {
+        const args = ["notify", "--json", "--panes", JSON.stringify(openPanes(agents(), panes()))];
+        const r = await exec(...usagebarCommand(this.paths, args), { on: null, timeout: 15000 });
+        // 127: /usr/bin/env found no such program.
+        this.missingAt = r.code === 127 ? Date.now() : 0;
+        if (r.code !== 0) return;
+        for (const { title, body, level } of JSON.parse(r.stdout).toasts ?? []) notify({ title, body, level, action: { name: "herdr-desk.open-usage" } });
+      } catch {
+        // It took over 15 s, or its answer was not JSON: no toasts this time.
+      } finally {
+        this.toastBusy = false;
+      }
+    });
+  }
+  // The top of the panel's window: title bar (the shown tab's name, × hides the panel), then a Win98 tab strip.
+  render() {
+    const u = unit(), stack = findBlock(STACK), active = stack?.active ?? "explorer";
+    const blocks = stack?.children?.map((c) => c.id);
+    const tabs = blocks?.length ? ALL.filter(([, id]) => blocks.includes(id)) : ALL.slice(0, 4);
+    const [name, , picture] = tabs.find(([, id]) => id === active) ?? tabs[0];
+    const strip = div().relative().flex_none().w_full().h(u(21))
+      .child(div().absolute().bottom(0).left(u(3)).right(u(3)).h(u(1)).bg(C.hi))
+      .child(h_flex().relative().size_full().items_end().pl(u(5)).children(tabs.map(([label, id]) => this.tab(u, label, id, id === active))));
+    const close = control(u, "nav-close", "close", () => run("layout.hide", { id: PANEL }), "Close panel");
+    return root(u, windowTop(u, v_flex().flex_1().min_h(0).pt(u(1)).px(u(1))
+      .child(titleBar(u, { id: "tools-title", title: name, icon: win98Icon(u, picture, 16), right: own(div().child(close)) }))
+      .child(div().flex_1())
+      .child(div().mx(u(-1)).child(strip))));
+  }
+
+  // One tab with its cut corners, as columns 1 px wide. The shown one stands 2 px taller and covers the page's top
+  // edge, so it reads as one piece with the page the panels draw below (w98.js, page()).
+  tab(u, label, id, active) {
+    const edge = (skip, ...parts) => v_flex().h_full().flex_none().w(u(1)).child(div().flex_none().h(u(skip))).children(parts);
+    const line = () => div().flex_none().h(u(1)).bg(C.hi), rest = (color) => div().flex_1().bg(color);
+    const face = div().flex_1().bg(C.face).px(u(5)).flex().items_center().pb(u(active ? 2 : 0)).child(label);
+    return own(h_flex().id(`nav-${id}`).flex_none().h(u(active ? 21 : 18))
+      .when(!active, (el) => el.mb(u(1)))
+      .child(edge(2, rest(C.hi)))
+      .child(edge(1, line(), rest(C.face)))
+      .child(v_flex().h_full().child(line()).child(face))
+      .child(edge(1, rest(C.shadow)))
+      .child(edge(2, rest(C.dark)))
+      .on_click(() => show(id)));
+  }
 }

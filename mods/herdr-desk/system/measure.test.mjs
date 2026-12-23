@@ -17,9 +17,9 @@ test("cpuPercent: a counter that wrapped", () => {
   assert.equal(cpuPercent(a, b), 25);
 });
 
-test("due: with the panel closed, one quick reading a minute and the pings still run", () => {
+test("due: with the panel closed, only the temperature once a minute, and the pings still run", () => {
   const now = 600000 * 3 + 10000;
-  assert.deepEqual(due({ closed: true, shown: true, names: true, lastTemp: now - 20000 }, now), { main: ["fast", "temp"], ping: true });
+  assert.deepEqual(due({ closed: true, shown: true, names: true, lastTemp: now - 20000 }, now), { main: ["temp"], ping: true });
   assert.deepEqual(due({ closed: true, shown: true, names: true, lastTemp: now - 2000, lastPing: now - 2000 }, now), { main: null, ping: false });
 });
 
@@ -38,10 +38,11 @@ test("due: the second reading comes soon when the first had nothing to compare",
   assert.deepEqual(due({ shown: true, names: true, soon: true, last: now - SOON, lastPing: now }, now).main, ["fast", "temp"]);
 });
 
-test("due: on another tab one quick reading a minute, and the ping as usual", () => {
+test("due: on another tab only the temperature once a minute, and the ping as usual", () => {
   const now = 600000 * 7 + 5000;
   assert.deepEqual(due({ shown: false, names: true, lastTemp: now - 2000, lastPing: now - 2000 }, now), { main: null, ping: false });
-  assert.deepEqual(due({ shown: false, names: true, lastTemp: now - 6000, lastPing: 0 }, now), { main: ["fast", "temp"], ping: true });
+  assert.deepEqual(due({ shown: false, names: true, lastTemp: now - 6000, lastPing: 0 }, now), { main: ["temp"], ping: true });
+  assert.deepEqual(due({ shown: false, names: false, lastTemp: 0, lastPing: now }, now).main, ["temp"], "the names wait for the tab too");
   assert.equal(due({ shown: false, lastTemp: 0, mainBusy: true }, now).main, null);
 });
 
@@ -69,4 +70,12 @@ test("the script: each job gives its own fields, on this Mac", { skip: process.p
 test("due: a clock set back does not stop the readings", () => {
   const now = 1_700_000_000_000;
   assert.deepEqual(due({ shown: true, names: true, last: now + 3_600_000, lastPing: now, lastTemp: now }, now).main, ["fast", "temp"]);
+});
+
+test("due: with the probes turned off no ping is due, whatever is shown; the quick readings go on", () => {
+  const now = 1_700_000_045_000;
+  assert.deepEqual(due({ shown: true, names: true, net: false }, now), { main: ["fast", "temp"], ping: false });
+  assert.deepEqual(due({ closed: true, shown: true, names: true, net: false, lastTemp: now - 90000, lastPing: 0 }, now), { main: ["temp"], ping: false });
+  assert.equal(due({ shown: false, names: true, net: false, lastPing: now - 3600000 }, now).ping, false);
+  assert.equal(due({ shown: true, names: true, net: true, lastPing: 0 }, now).ping, true, "on again: due at once");
 });

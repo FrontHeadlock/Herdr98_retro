@@ -8,15 +8,13 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { exec, setShared, closeOverlay, checking } from "herdr";
-import { C, unit, root } from "../w98.js";
+import { unit, root } from "../w98.js";
 import { frame, headline, fact, line, commitList, errorBox, buttons } from "./dialog.js";
+import { base, plural, lastLine } from "./git.js";
 import { DONE } from "./repo.js";
 import { writer, Moved } from "./write.js";
 
 const git = writer(exec);
-const base = (p) => String(p).split("/").pop();
-const last = (e) => String(e?.message ?? e).split("\n").filter(Boolean).pop() ?? "";
-const n = (count, one, many) => `${count} ${count === 1 ? one : many ?? `${one}s`}`;
 
 export default class RemoteDialog {
   init(p, cx) {
@@ -32,7 +30,7 @@ export default class RemoteDialog {
     this.info = null; this.block = null; this.calm = false; this.warn = "";
     cx.spawn(async (c) => {
       try {
-        const stale = (e, from) => `Could not fetch${from ? ` from ${from}` : ""} (${last(e)}). The list is from the last fetch.`;
+        const stale = (e, from) => `Could not fetch${from ? ` from ${from}` : ""} (${lastLine(e)}). The list is from the last fetch.`;
         if (kind === "pull") {
           try { await git.fetch(root, on); } catch (e) { this.warn = stale(e); }
           const inc = await git.incoming(root, on), under = await git.doing(root, on);
@@ -49,7 +47,7 @@ export default class RemoteDialog {
           const out = await git.outgoing(root, on, t);
           this.t = t; this.info = out;
           if (!out.ahead) { this.block = `Nothing to push: ${t.remote}/${t.branch} has every commit of ${branch}.`; this.calm = true; }
-          else if (out.behind) this.block = `${t.remote}/${t.branch} has ${n(out.behind, "commit")} that ${branch} does not: the push would be refused. Pull first.`;
+          else if (out.behind) this.block = `${t.remote}/${t.branch} has ${plural(out.behind, "commit")} that ${branch} does not: the push would be refused. Pull first.`;
           else this.block = "";
         }
       } catch (e) { this.block = String(e?.message ?? e); }
@@ -68,10 +66,10 @@ export default class RemoteDialog {
         let text;
         if (p.kind === "pull") {
           await git.pull(p.root, p.on, info.sha, p.branch || undefined);
-          text = `Pulled ${n(info.behind, "commit")} from ${info.upstream}`;
+          text = `Pulled ${plural(info.behind, "commit")} from ${info.upstream}`;
         } else {
           await git.push(p.root, p.on, t, info.head);
-          text = t.kind === "publish" ? `Published ${t.local} to ${t.remote}` : `Pushed ${n(info.ahead, "commit")} to ${t.remote}/${t.branch}`;
+          text = t.kind === "publish" ? `Published ${t.local} to ${t.remote}` : `Pushed ${plural(info.ahead, "commit")} to ${t.remote}/${t.branch}`;
         }
         setShared(DONE, { kind: p.kind, root: p.root, on: p.on ?? null, branch: p.branch, text, n: Date.now() });
         this.close();
@@ -93,13 +91,13 @@ export default class RemoteDialog {
     const count = pull ? info?.behind ?? 0 : info?.ahead ?? 0, commits = info?.commits ?? [];
     let title, sub;
     if (pull) {
-      title = info?.upstream && count ? `Pull ${n(count, "commit")} into ${p.branch}?` : `Pull into ${p.branch || "HEAD"}`;
+      title = info?.upstream && count ? `Pull ${plural(count, "commit")} into ${p.branch}?` : `Pull into ${p.branch || "HEAD"}`;
       sub = info?.upstream ? `from ${info.upstream}, fast-forward only` : base(p.root);
     } else if (t?.kind === "publish") {
       title = `Publish ${t.local} to ${t.remote}?`;
-      sub = `${n(count, "commit")}, as a new branch that becomes its upstream`;
+      sub = `${plural(count, "commit")}, as a new branch that becomes its upstream`;
     } else {
-      title = t && count ? `Push ${n(count, "commit")} to ${t.remote}/${t.branch}?` : `Push ${p.branch || "HEAD"}`;
+      title = t && count ? `Push ${plural(count, "commit")} to ${t.remote}/${t.branch}?` : `Push ${p.branch || "HEAD"}`;
       sub = "not forced: the remote refuses what is not a fast-forward";
     }
     const url = pull ? info?.url : t?.url;
@@ -108,7 +106,7 @@ export default class RemoteDialog {
       .child(fact(u, "Folder", `${p.root}${p.on ? `  (on ${p.on})` : ""}`))
       .when(Boolean(url), (e) => e.child(fact(u, "Remote", url)))
       .child(commitList(u, "gr-commits", commits, count, this.block === null ? this.step : ""))
-      .when(pull && this.block === "" && p.dirty > 0, (e) => e.child(line(u, `${n(p.dirty, "uncommitted file")} ${p.dirty === 1 ? "is" : "are"} kept. The pull stops if it would overwrite one.`)))
+      .when(pull && this.block === "" && p.dirty > 0, (e) => e.child(line(u, `${plural(p.dirty, "uncommitted file")} ${p.dirty === 1 ? "is" : "are"} kept. The pull stops if it would overwrite one.`)))
       .when(!pull && this.block === "" && Boolean(t?.isDefault), (e) => e.child(line(u, `${t.branch} is the remote's main branch: this goes straight to it, not through a pull request.`, true)))
       .when(Boolean(this.warn), (e) => e.child(line(u, this.warn, true)))
       .when(Boolean(this.note), (e) => e.child(line(u, this.note, true)))

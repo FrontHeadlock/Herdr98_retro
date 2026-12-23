@@ -1,12 +1,11 @@
-// Run with: node --test "app/**/*.test.js"  (Node 22.12+). Fake data only.
+// Run with: node --test mods/herdr-tools/usage/model.test.js. Fake data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  HOST_ICON_OVERRIDES, OPEN_COMMAND, bandColors, fillWidth, windowTagWidth, quotaWindowRows, emptyTitle, clock, tilde, sourceText, ago, openPanes,
+  HOST_ICON_OVERRIDES, quotaWindowRows, emptyTitle, clock, tilde, sourceText, ago,
   groupAccounts, groupName, accountTitle, hint, percentWord, shareLine, accountShareLines, apiWindowParts, apiModelsText,
-  noDataText, metaText, calloutParts, compactName, compactPlaceholder, lowCacheText, emptyStateTitle, quotaPolicyTitle,
-  footerText, errorText, toastNotifications, hostIconSpec, GENERIC_USAGE_ICON,
-  usagebarCommand,
+  noDataText, metaText, compactName, compactPlaceholder, lowCacheText, emptyStateTitle, quotaPolicyTitle,
+  footerText, missingUsagebar, hostIconSpec, GENERIC_USAGE_ICON, refusedText,
 } from "./model.js";
 
 const HOME = "/home/user-1";
@@ -14,38 +13,6 @@ const row = (over = {}) => ({
   providerId: "claude", family: "claude", label: "Claude", profileLabel: "", accountLabel: "", groupLabel: "",
   identity: "", home: "", planType: null, status: "ok", windows: [], source: "claude statusLine cache",
   fetchedAtMs: 0, ...over,
-});
-
-test("usagebarCommand sets the config dir through /usr/bin/env on POSIX", () => {
-  assert.deepEqual(usagebarCommand({ binary: "/opt/usagebar", configDir: "/opt/agent-usage" }, ["collect", "--all"]), {
-    command: "/usr/bin/env",
-    args: ["HERDR_PLUGIN_CONFIG_DIR=/opt/agent-usage", "/opt/usagebar", "collect", "--all"],
-  });
-});
-
-test("usagebarCommand runs a Windows .exe directly with --config-dir", () => {
-  const paths = { binary: "C:/Users/user-1/.local/bin/usagebar.EXE", configDir: "C:/Users/user-1/.config/agent-usage" };
-  assert.deepEqual(usagebarCommand(paths, ["notify", "--json"]), {
-    command: "C:/Users/user-1/.local/bin/usagebar.EXE",
-    args: ["--config-dir", "C:/Users/user-1/.config/agent-usage", "notify", "--json"],
-  });
-});
-
-test("bandColors maps the report bands to theme colours", () => {
-  const t = { ansi1: "red", ansi2: "green", ansi3: "yellow" };
-  assert.deepEqual(bandColors(t), { high: "green", mid: "yellow", low: "red" });
-});
-
-test("fillWidth clamps to 0-100% with one decimal", () => {
-  assert.equal(fillWidth({ barFill: 0.4567 }), "45.7%");
-  assert.equal(fillWidth({ barFill: 1.7 }), "100%");
-  assert.equal(fillWidth({ barFill: -0.2 }), "0%");
-});
-
-test("windowTagWidth keeps 24px for standard tags and widens for bucket labels", () => {
-  assert.equal(windowTagWidth([{ tag: "5h" }, { tag: "7d" }, { tag: "30d" }]), 24);
-  assert.equal(windowTagWidth([]), 24);
-  assert.equal(windowTagWidth([{ tag: "5h" }, { tag: "7d" }, { tag: "Fable 7d" }]), 62);
 });
 
 test("emptyTitle strips the parentheses and capitalises", () => {
@@ -75,25 +42,6 @@ test("ago words", () => {
 
 test("clock is HH:MM", () => {
   assert.match(clock(0), /^\d\d:\d\d$/);
-});
-
-test("openPanes maps herdr agents to --panes entries", () => {
-  const agents = [
-    { address: "a1", pane: 1, program: { key: "antigravity" }, tab_name: "api", space_name: "Project Alpha" },
-    { address: "a2", pane: 2, program: { key: "claude" }, tab_name: "3", space_name: "Project Alpha" },
-    { address: "a3", pane: 3, app: "codex", tab_name: "", space_name: "Project Beta" },
-    { address: "a4", pane: 4, tab_name: "x", space_name: "y" },
-    { address: "a5", pane: 5, program: { key: "constructor" }, tab_name: "built-in", space_name: "Project" },
-    { address: "a6", pane: 6, program: { key: "__proto__" }, tab_name: "proto", space_name: "Project" },
-  ];
-  const panes = [{ pane: 2, cwd: "/work/alpha" }];
-  assert.deepEqual(openPanes(agents, panes), [
-    { paneId: "a1", agent: "agy", label: "api", cwd: null },
-    { paneId: "a2", agent: "claude", label: "Project Alpha 3", cwd: "/work/alpha" },
-    { paneId: "a3", agent: "codex", label: "Project Beta", cwd: null },
-    { paneId: "a5", agent: "constructor", label: "built-in", cwd: null },
-    { paneId: "a6", agent: "__proto__", label: "proto", cwd: null },
-  ]);
 });
 
 test("groupAccounts hides unused entries, folds shared accounts and groups by family", () => {
@@ -263,12 +211,18 @@ test("noDataText says where the data will appear", () => {
 test("metaText covers stale, fresh and window-less entries", () => {
   const now = 10_000_000_000;
   assert.equal(metaText(row({ status: "stale", staleMinutes: 42, source: "codex rollout" }), now, HOME), "stale ~42m ago · codex rollout");
+  // Herdr98_retro: past an hour, hours and days rather than a count of minutes.
+  const stale = (staleMinutes) => metaText(row({ status: "stale", staleMinutes, source: "codex rollout" }), now, HOME).split(" · ")[0];
+  assert.equal(stale(59), "stale ~59m ago");
+  assert.equal(stale(60), "stale ~1h ago");
+  assert.equal(stale(135), "stale ~2h 15m ago");
+  assert.equal(stale(1440), "stale ~1d ago");
+  assert.equal(stale(3320), "stale ~2d 7h ago");
+  assert.equal(stale(0), "stale ~0m ago");
+  assert.equal(stale(undefined), "stale");
   assert.equal(metaText(row({ windows: [{}], fetchedAtMs: now - 120_000 }), now, HOME), "claude statusLine cache · updated 2m ago");
   assert.equal(metaText(row({ source: "none" }), now, HOME), "no source");
-});
-
-test("calloutParts alternates text and code", () => {
-  assert.deepEqual(calloutParts("token expired, run `grok login` now"), ["token expired, run ", "grok login", " now"]);
+  assert.equal(metaText(row({ source: "none", windows: undefined }), now, HOME), "no source");
 });
 
 test("compactName and compactPlaceholder", () => {
@@ -310,53 +264,23 @@ test("emptyStateTitle prefers the report's wording", () => {
   assert.equal(emptyStateTitle({}, null, true), "No usage data yet");
 });
 
-test("footerText", () => {
-  assert.match(footerText(1, false, 15000), /^Updated \d\d:\d\d · every 15s$/);
-  assert.equal(footerText(null, true, 15000), "Loading…");
-  assert.equal(footerText(null, false, 15000), "");
+test("footerText says when it was read and how often it is", () => {
+  assert.match(footerText(1, 15000), /^Updated \d\d:\d\d · every 15s$/);
+  assert.equal(footerText(null, 15000), "");
 });
 
-test("errorText explains a missing binary", () => {
-  assert.equal(errorText("spawn /x: No such file or directory", `${HOME}/.local/bin/usagebar`, HOME),
-    "usagebar not found at ~/.local/bin/usagebar: run scripts/herdr-app-install.sh");
-  assert.equal(errorText(new Error("bad"), "/x", HOME), "Error: bad");
+test("missingUsagebar: what is missing, that the tab is optional, and where to get it", () => {
+  const m = missingUsagebar("env: /home/user-1/.local/bin/usagebar: No such file or directory", `${HOME}/.local/bin/usagebar`, HOME);
+  assert.equal(m.title, "usagebar is not installed");
+  assert.deepEqual(m.lines, [
+    "The Usage tab is optional: the rest of Herdr98 works without it.",
+    "It looks for the program at ~/.local/bin/usagebar.",
+    "Get it from the herdr-agent-usage releases (Update... below). Another place for it goes in usage/local.json.",
+  ]);
+  assert.ok(!JSON.stringify(m).includes("herdr-app-install"));
+  assert.equal(missingUsagebar("usagebar exited 2", "/x", HOME), null, "any other failure is an error, said in its own words");
+  assert.equal(missingUsagebar(new Error("spawn /x: No such file or directory"), "/x", HOME).lines[1], "It looks for the program at /x.");
 });
-
-test("toastNotifications maps toasts to notify arguments with the family icon", () => {
-  const report = {
-    providers: [
-      { providerId: "claude-2", family: "claude" },
-      { providerId: "odd", family: "zzz" },
-      { providerId: "kilo-1", family: "kilo" },
-      { providerId: "devin-1", family: "devin" },
-      { providerId: "built-in", family: "constructor" },
-      { providerId: "proto", family: "__proto__" },
-    ],
-  };
-  const toasts = [
-    { providerId: "claude-2", title: "Session limit · work", body: "20% remaining", level: "warning" },
-    { providerId: "odd", title: "t", body: "b", level: "error" },
-    { providerId: "kilo-1", title: "k", body: "b", level: "warning" },
-    { providerId: "devin-1", title: "d", body: "b", level: "warning" },
-    { providerId: "built-in", title: "c", body: "b", level: "warning" },
-    { providerId: "proto", title: "p", body: "b", level: "warning" },
-    { providerId: "missing", title: "m", body: "b", level: "warning" },
-  ];
-  const out = toastNotifications(toasts, report, undefined);
-  assert.deepEqual(out[0], { title: "Session limit · work", body: "20% remaining", level: "warning", icon: HOST_ICON_OVERRIDES.claude.icon, action: { name: OPEN_COMMAND } });
-  assert.equal(out[1].icon, GENERIC_USAGE_ICON);
-  assert.equal(out[2].icon, GENERIC_USAGE_ICON);
-  assert.equal(out[3].icon, GENERIC_USAGE_ICON);
-  assert.equal(out[4].icon, GENERIC_USAGE_ICON);
-  assert.equal(out[5].icon, GENERIC_USAGE_ICON);
-  assert.equal(out[6].icon, undefined);
-  assert.equal(toastNotifications(toasts, report, "custom.open")[0].action.name, "custom.open");
-  assert.deepEqual(toastNotifications(undefined, report), []);
-  assert.equal(toastNotifications(toasts, undefined)[0].icon, undefined);
-  assert.equal(toastNotifications(toasts, undefined)[1].icon, undefined);
-  assert.equal(toastNotifications([{ providerId: "odd", title: "t", body: "b", level: "error" }], null)[0].icon, undefined);
-});
-
 
 test("quotaWindowRows groups within one account by stable ID, not title or position", () => {
   const scoped = (id, label, durationTag) => ({ scope: { id, label }, durationTag, tag: [label, durationTag].filter(Boolean).join(" ") });
@@ -374,5 +298,10 @@ test("quotaWindowRows groups within one account by stable ID, not title or posit
   assert.equal(quotaWindowRows([windows[1]])[0].tag, "A 5h");
   const mixed = quotaWindowRows([scoped("x", "X", "5h"), scoped("x", "X")]);
   assert.deepEqual(mixed.map((row) => row.tag), ["5h", "—"]);
-  assert.equal(windowTagWidth(mixed), 24);
+});
+
+test("refusedText names what was not taken, and is empty when everything was", () => {
+  assert.equal(refusedText([]), "");
+  assert.equal(refusedText(["configDir"]), "local.json: configDir must be a full path. Using the default.");
+  assert.equal(refusedText(["binary", "configDir"]), 'local.json: binary and configDir must be a full path (the binary\'s without "="). Using the default.');
 });

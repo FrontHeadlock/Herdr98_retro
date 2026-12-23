@@ -1,11 +1,11 @@
 // Filter races and toast ownership (review blockers 1 and 6). Runs the real panel mod.
-// node --experimental-vm-modules --test 'app/**/*.test.js'
+// node --experimental-vm-modules --test
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import {
-  Host, loadDefault, flush, jsonResult, layoutWith, LOCAL_JSON, HOME, parentDir, VISIBLE_MS,
-} from "../../test-support/host-harness.js";
+  Host, loadDefault, flush, jsonResult, layoutWith, texts, LOCAL_JSON, HOME, parentDir, VISIBLE_MS,
+} from "../../../tools/test-support/host-harness.js";
 
 const usageMain = fileURLToPath(new URL("./main.js", import.meta.url));
 const host = new Host();
@@ -45,19 +45,6 @@ function report(filter, extra = {}) {
   };
 }
 
-test("the panel runs a Windows usagebar.exe with --config-dir instead of /usr/bin/env", async () => {
-  const binary = "C:/Users/user-1/.local/bin/usagebar.exe", configDir = "C:/Users/user-1/.config/agent-usage";
-  host.files.set(LOCAL_JSON, JSON.stringify({ binary, configDir }));
-  const view = new Usage();
-  view.init({}, host.cx);
-  await flush();
-  const [collect] = host.pending("collect");
-  assert.ok(collect, `init collect missing: ${host.debug()}`);
-  assert.equal(collect.raw.command, binary);
-  assert.deepEqual(collect.raw.args.slice(0, 3), ["--config-dir", configDir, "collect"]);
-  assert.equal(collect.env.HERDR_PLUGIN_CONFIG_DIR, configDir);
-});
-
 async function startOpenCollect() {
   const view = new Usage();
   view.init({}, host.cx);
@@ -71,6 +58,18 @@ async function startOpenCollect() {
 function publishedOpen(view) {
   return view.report?.filter === "open-panes" || view.report?.generatedAtMs === OPEN_MS;
 }
+
+test("a local.json binary that is not a full path is not run: the default is, and the panel says so", async () => {
+  host.files.set(LOCAL_JSON, JSON.stringify({ binary: "LD_PRELOAD=/tmp/x.so", configDir: "/opt/agent-usage" }));
+  const view = new Usage();
+  view.init({}, host.cx);
+  await flush();
+  const [collect] = host.pending("collect");
+  assert.ok(collect, `init collect missing: ${host.debug()}`);
+  assert.equal(collect.binary, `${HOME}/.local/bin/usagebar`);
+  assert.deepEqual(collect.env, { HERDR_PLUGIN_CONFIG_DIR: "/opt/agent-usage" });
+  assert.ok(texts(view.render(host.cx)).some((text) => text.startsWith("local.json: binary must be a full path")));
+});
 
 test("a slow open-panes collect is not published after switching to All", async () => {
   const { view, collect } = await startOpenCollect();
@@ -219,11 +218,6 @@ test("the usage panel does not call notify --json", async () => {
   assert.equal(host.count("notify"), 0, "toast polling belongs to tabs; the panel must not schedule notify --json");
 });
 
-function texts(tree) {
-  if (typeof tree === "string") return [tree];
-  return tree?.elements?.flatMap(texts) ?? [];
-}
-
 async function renderCodex(overrides = {}) {
   const home = `${HOME}/.codex`;
   const codex = {
@@ -241,7 +235,7 @@ async function renderCodex(overrides = {}) {
 test("the Full panel separates the current Codex login from an older quota reading", async () => {
   const rendered = await renderCodex({ currentLoginEmail: "new-login@example.test" });
   assert.ok(rendered.includes("~/.codex"));
-  assert.ok(rendered.includes("73% left"));
+  assert.ok(rendered.includes("73.0% left"));
   assert.deepEqual(rendered.filter((text) => text.includes("new-login@example.test")), [
     "Current login: new-login@example.test · not used to match quota",
   ]);
@@ -256,7 +250,7 @@ test("the Full panel shows the current login even with no quota data", async () 
 test("the Full panel omits the login note when the report has no login email", async () => {
   const rendered = await renderCodex();
   assert.ok(rendered.includes("~/.codex"));
-  assert.ok(rendered.includes("73% left"));
+  assert.ok(rendered.includes("73.0% left"));
   assert.ok(!rendered.some((text) => text.includes("Current login:")));
 });
 
@@ -460,7 +454,6 @@ test("Compact pay-as-you-go-only still shows the backend window", async () => {
   assert.ok(!rendered.includes("deepseek-chat"));
 });
 
-
 test("Full nests quota periods once per scope; Compact keeps each complete tag", async () => {
   const meter = (id, label, durationTag, displayPercent) => ({
     scope: { id, label }, tag: [label, durationTag].filter(Boolean).join(" "), durationTag,
@@ -475,15 +468,59 @@ test("Full nests quota periods once per scope; Compact keeps each complete tag",
   ];
   const providers = [{ providerId: "zeta", family: "zeta", label: "Zeta", status: "ok", source: "local", fetchedAtMs: 0, windows }];
   const full = await renderReport({ providers });
-  assert.deepEqual(nodesMatching(full, /^(North|South|5h|7d|Solo|Unknown|Old|8[1-8]%|⚠ empty)/), [
-    "North", "5h", "81% left", "7d", "83% left", "⚠ empty in ~31m",
-    "South", "7d", "82% left", "5h", "84% left", "Solo 24h", "85% left", "Unknown", "86% left", "Old 7d", "87% left",
-    "5h", "88% left",
+  // Herdr98_retro: one decimal in what is left, the Trend range ("7d") above the cards, and under the account its
+  // trend graph: the title and one button per quota row, each by its window's whole name.
+  assert.deepEqual(nodesMatching(full, /^(North|South|5h|7d|Solo|Unknown|Old|8[1-8]\.0%|⚠ empty)/), [
+    "7d",
+    "North", "5h", "81.0% left", "7d", "83.0% left", "⚠ empty in ~31m",
+    "South", "7d", "82.0% left", "5h", "84.0% left", "Solo 24h", "85.0% left", "Unknown", "86.0% left", "Old 7d", "87.0% left",
+    "5h", "88.0% left",
+    "North 5h window, % used", "North 5h", "North 7d", "South 7d", "South 5h", "Solo 24h", "Unknown", "Old 7d", "5h",
   ]);
   assert.equal(full.filter((text) => text === "2h 14m").length, 6);
   const compact = await renderReport({ providers }, { compact: true });
-  assert.deepEqual(nodesMatching(compact, /^(North|South|Solo|Unknown|Old|5h|7d|\d+%|⚠)/), [
-    "North 5h", "81%", "South 7d", "82%", "North 7d", "83%", "South 5h", "84%",
-    "Solo 24h", "85%", "Unknown", "86%", "Old 7d", "87%", "5h", "88%", "⚠",
+  assert.deepEqual(nodesMatching(compact, /^(North|South|Solo|Unknown|Old|5h|7d|\d+\.\d%|⚠)/), [
+    "7d",
+    "North 5h", "81.0% left", "South 7d", "82.0% left", "North 7d", "83.0% left", "South 5h", "84.0% left",
+    "Solo 24h", "85.0% left", "Unknown", "86.0% left", "Old 7d", "87.0% left", "5h", "88.0% left", "⚠",
   ]);
+});
+
+// ---- no usagebar: an explanation, not an error
+
+test("without usagebar the tab says what is missing and that it is optional, and nothing is red", async () => {
+  const { view, collect } = await startOpenCollect();
+  collect.settle({ code: 127, stdout: "", stderr: "env: /opt/usagebar: No such file or directory" });
+  await flush();
+  const tree = view.render(host.cx), words = texts(tree);
+  assert.ok(words.includes("usagebar is not installed"), words.join(" | "));
+  assert.ok(words.includes("The Usage tab is optional: the rest of Herdr98 works without it."));
+  assert.ok(words.includes("It looks for the program at /opt/usagebar."));
+  assert.ok(!words.includes("No data"), "the empty list's title is still there");
+  assert.ok(!words.some((t) => /herdr-app-install|No such file/.test(t)), words.join(" | "));
+  const red = [];
+  (function walk(n) { if (n && typeof n === "object") { if (n.attrs.text_color === "#800000") red.push(texts(n).join(" ")); (n.elements ?? []).forEach(walk); } })(tree);
+  assert.deepEqual(red, []);
+});
+
+test("another failure of usagebar is still an error in its own words", async () => {
+  const { view, collect } = await startOpenCollect();
+  collect.settle({ code: 2, stdout: "", stderr: "config.toml: line 3: bad key" });
+  await flush();
+  const words = texts(view.render(host.cx));
+  assert.ok(words.includes("config.toml: line 3: bad key"), words.join(" | "));
+  assert.ok(!words.includes("usagebar is not installed"));
+});
+
+test("once usagebar answers, the explanation goes", async () => {
+  const { view, collect } = await startOpenCollect();
+  collect.settle({ code: 127, stdout: "", stderr: "env: /opt/usagebar: No such file or directory" });
+  await flush();
+  view.refresh(host.cx);
+  await flush();
+  const [again] = host.pending("collect");
+  assert.ok(again, host.debug());
+  again.settle(jsonResult({ version: 1, generatedAtMs: 1, filter: "open-panes", limitPercent: "remaining", emptyMessage: "", apiUsage: [], lowCachePanes: [], watchDirs: [], watchFiles: [], providers: [] }));
+  await flush();
+  assert.ok(!texts(view.render(host.cx)).includes("usagebar is not installed"));
 });

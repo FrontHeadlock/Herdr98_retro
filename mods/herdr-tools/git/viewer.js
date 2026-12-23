@@ -6,28 +6,27 @@
 //   Prev / Next   the file before and after it in the Git tab's list        (keys K and J)
 //   Viewed        marks the file and goes to the next one not viewed yet    (key V)
 //   Full / Split  hides or shows the terminal beside it: shared `desk-git.full`, which the layout's
-//                 syncDocument (desk98 / mac7 document.js) reads           (key F)
+//                 syncDocument (desk98, document.js) reads                (key F)
 // The keys work while the window has the keyboard: click in it first. Reads only: nothing is staged or changed.
 // It reads again when the folder watch reports a change (local repositories), and every 10 s while on screen.
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
 import { exec, run, shared, setShared, checking, window as appWindow } from "herdr";
-import { C, mac, unit, root, bevel, button, field, statusBar, titleBar, control, win98Icon } from "../w98.js";
+import { C, unit, root, bevel, button, field, statusBar, titleBar, control, win98Icon, mono } from "../w98.js";
 import { OPEN, FULL, VIEWED, DIFF_BLOCK, scan, latest, fileDiff, commitFiles, commitDiff, shown, commands, Follow } from "./repo.js";
 import * as diff from "./diff.js";
-import { fileKey, isViewed, setViewed, neighbor, nextUnviewed, stageOf } from "./git.js";
+import { base, fileKey, isViewed, setViewed, neighbor, nextUnviewed, stageOf } from "./git.js";
 import { writer } from "./write.js";
 
 const git = writer(exec);
 
 // Added and removed lines, and the changed words inside them.
-const ADD = "#dcffdc", DEL = "#ffdcdc", ADD_MARK = "#9ee89e", DEL_MARK = "#ff9f9f", GREEN = "#006000";
-const base = (p) => String(p).split("/").pop();
+const ADD = "#dcffdc", DEL = "#ffdcdc", ADD_MARK = "#9ee89e", DEL_MARK = "#ff9f9f";
 // What tells one request from another: the repository, the commit (none: what is not committed) and the file.
 const keyOf = (r) => (r?.path ? JSON.stringify([r.on ?? null, r.root, r.commit?.sha ?? null, r.path]) : null);
-// The fixed-width font: [family, size, line height, character width], in the skin's pixels.
-const type = () => (mac() ? ["Herdr7 Mono", 12, 15, 7.2] : ["Herdr98 VGA", 16, 16, 8]);
+// The fixed-width font, in Win98 pixels.
+const [MONO, SIZE, LINE] = mono(), CHAR = 8;
 
 export default class Viewer {
   init(_p, cx) {
@@ -40,6 +39,9 @@ export default class Viewer {
     commands(cx, () => this.handle.focus(), (name, c) => this.act(name, c));
   }
 
+  // The block is closing: stop watching the repository. (close() is the window's own Close button.)
+  cleanup() { this.watch.stop(); }
+
   tick(cx) {
     if (!shown("diff")) return;
     if (appWindow()?.active === false && (this.idle = ((this.idle ?? 0) + 1) % 10) !== 1) return;
@@ -48,7 +50,7 @@ export default class Viewer {
     if (this.req && !this.req.commit && !this.loading && this.watch.due()) this.load(cx);
   }
 
-  // A button, a key, or a command sent as desk-git.<name> (keys.json, herdr-app do).
+  // A button, a key, or a command sent as herdr-tools.<name> (keys.json, herdr-app do).
   act(name, cx) {
     if (name === "next") this.step(1);
     else if (name === "prev") this.step(-1);
@@ -159,22 +161,22 @@ export default class Viewer {
   }
 
   // One row of the diff. Line numbers before and after, the sign, then the text in pieces where words changed.
-  row(r, u, t) {
-    const [, , lh, cw] = t, h = u(lh), gutter = u(this.digits * cw + 6);
+  row(r, u) {
+    const h = u(LINE), gutter = u(this.digits * CHAR + 6);
     if (r.kind === "hunk" || r.kind === "gap") {
       const text = r.kind === "gap" ? `... ${r.count} unchanged ${r.count === 1 ? "line" : "lines"} ...` : `@@ -${r.old} +${r.next} @@ ${r.note ?? ""}`;
-      return div().w_full().h(h).flex_none().px(u(6)).truncate().bg(C.light).text_color(C.gray).child(text);
+      return div().w_full().h(h).flex_none().px(u(6)).truncate().bg(C.light).text_color(C.dim).child(text);
     }
     if (r.kind === "raw") return div().w_full().h(h).flex_none().px(u(6)).whitespace_nowrap().child(r.text || " ");
     if (r.pieces === undefined) r.pieces = r.kind === " " ? null : diff.pieces(r.text, diff.words(r.text, r.pair));
-    const num = (n) => div().flex_none().w(gutter).h_full().pr(u(3)).text_right().text_color(C.gray).child(n === undefined ? "" : String(n));
+    const num = (n) => div().flex_none().w(gutter).h_full().pr(u(3)).text_right().text_color(C.dim).child(n === undefined ? "" : String(n));
     const mark = r.kind === "+" ? ADD_MARK : DEL_MARK;
     const text = !r.pieces || r.pieces.length < 2
       ? div().flex_none().whitespace_nowrap().child(r.text || " ")
       : h_flex().flex_none().children(r.pieces.map((p) => div().flex_none().whitespace_nowrap().when(p.mark, (e) => e.bg(mark)).child(p.text)));
     return h_flex().w_full().h(h).flex_none().when(r.kind === "+", (e) => e.bg(ADD)).when(r.kind === "-", (e) => e.bg(DEL))
       .child(num(r.old)).child(num(r.next).border_r(u(1)).border_color(C.light))
-      .child(div().flex_none().w(u(cw * 2)).h_full().flex().justify_center().text_color(r.kind === "+" ? GREEN : r.kind === "-" ? C.warn : C.gray).child(r.kind === " " ? " " : r.kind))
+      .child(div().flex_none().w(u(CHAR * 2)).h_full().flex().justify_center().text_color(r.kind === "+" ? C.okText : r.kind === "-" ? C.warnText : C.dim).child(r.kind === " " ? " " : r.kind))
       .child(text);
   }
 
@@ -182,7 +184,7 @@ export default class Viewer {
     const u = unit();
     if (checking()) return root(u, div().size_full().bg(C.face));
     if (keyOf(shared(OPEN) ?? null) !== this.reqKey) cx.timer.after(1, (c) => this.retarget(c));
-    const s = this.state, f = this.file, req = this.req, t = type(), full = shared(FULL) === true;
+    const s = this.state, f = this.file, req = this.req, full = shared(FULL) === true;
     const files = s?.files ?? [], seen = files.filter((x) => this.viewed(x)).length, done = this.viewed(f);
     const btn = (id, label, fn, o = {}) => button(u, `gd-${id}`, label, (_e, c) => { fn(c); c.notify(); }, { h: 22, pad: [0, 6], ...o }).flex_none();
     const bar = h_flex().flex_none().gap(u(2)).px(u(2)).py(u(2)).items_center()
@@ -196,30 +198,30 @@ export default class Viewer {
       .child(btn("copy", "Copy Path", (c) => { if (req) { c.write_to_clipboard(`${req.root}/${req.path}`); this.notice = "Copied the path"; } }, { disabled: !req }));
 
     let body;
-    const message = (text, color) => div().size_full().p(u(8)).bg(C.white).text_color(color ?? C.gray).child(text);
+    const message = (text, color) => div().size_full().p(u(8)).bg(C.white).text_color(color ?? C.dim).child(text);
     if (!req) body = message("Click a file in the Git tab to see what changed in it.");
-    else if (this.error) body = message(this.error, C.warn);
+    else if (this.error) body = message(this.error, C.warnText);
     else if (!s || (this.loading && !this.doc && !f)) body = message("Reading...");
     else if (!f) body = message(req.commit ? `${req.path} was not changed by commit ${req.commit.sha.slice(0, 7)}.` : `${req.path} has no changes now: it matches HEAD.`);
     else if (!this.rows.length) body = message(this.doc?.note ?? "Nothing to show.");
     else {
-      const [fam, size, lh, cw] = t, rows = this.rows, list = `gd-rows-${this.seq}`;
-      const width = u(2 * (this.digits * cw + 6) + cw * 2 + this.wide * cw + 16);
-      body = div().size_full().min_h(0).relative().bg(C.white).font_family(fam).text_size(u(size)).line_height(`${u(lh)}px`).text_color(C.text)
+      const rows = this.rows, list = `gd-rows-${this.seq}`;
+      const width = u(2 * (this.digits * CHAR + 6) + CHAR * 2 + this.wide * CHAR + 16);
+      body = div().size_full().min_h(0).relative().bg(C.white).font_family(MONO).text_size(u(SIZE)).line_height(`${u(LINE)}px`).text_color(C.text)
         .child(div().id(`gd-x-${this.seq}`).size_full().overflow_x_scrollbar()
-          .child(div().w_full().min_w(width).h_full().child(v_virtual_list(list, rows.length, u(lh), (i) => String(i),
-            (range) => rows.slice(range.start, range.end).map((r) => this.row(r, u, t))).size_full())))
+          .child(div().w_full().min_w(width).h_full().child(v_virtual_list(list, rows.length, u(LINE), (i) => String(i),
+            (range) => rows.slice(range.start, range.end).map((r) => this.row(r, u))).size_full())))
         .child(Scrollbar.vertical(list).viewport_from_layout().absolute().inset_0());
     }
-    const note = this.doc?.note && this.rows.length ? div().flex_none().px(u(4)).py(u(2)).text_color(C.warn).child(this.doc.note) : null;
-    const cut = this.doc?.cut ? div().flex_none().px(u(4)).py(u(2)).text_color(C.gray).child(`Only the first ${diff.MOST} lines are shown.`) : null;
+    const note = this.doc?.note && this.rows.length ? div().flex_none().px(u(4)).py(u(2)).text_color(C.warnText).child(this.doc.note) : null;
+    const cut = this.doc?.cut ? div().flex_none().px(u(4)).py(u(2)).text_color(C.dim).child(`Only the first ${diff.MOST} lines are shown.`) : null;
     // A file git does not track has no line counts in the list: they come from what was read.
     const n = f?.fresh && this.doc ? diff.counts(this.doc) : f;
     const counts = n ? `+${n.add ?? 0} -${n.del ?? 0}` : "";
     const status = statusBar(u, [this.notice || (req ? (req.commit ? `${req.commit.sha.slice(0, 7)}  ${req.commit.subject ?? ""}  -  ${req.path}` : req.path) : ""), [files.length ? `${seen} / ${files.length} viewed` : "", 100], [counts, 80]]);
     const title = req ? `${base(req.path)}${req.commit ? ` @ ${req.commit.sha.slice(0, 7)}` : ""} - Git Diff` : "Git Diff";
     const inner = v_flex().size_full().min_h(0)
-      .child(titleBar(u, { id: "gd-title", title, icon: mac() ? null : win98Icon(u, "documents", 16), right: control(u, "gd-close", "close", () => this.close(), "Close") }))
+      .child(titleBar(u, { id: "gd-title", title, icon: win98Icon(u, "documents", 16), right: control(u, "gd-close", "close", () => this.close(), "Close") }))
       .child(bar)
       .when(Boolean(note), (e) => e.child(note))
       .child(v_flex().flex_1().min_h(0).px(u(2)).child(field(u, body, { pad: [0, 0] }).flex_1().min_h(0)))
@@ -236,6 +238,6 @@ export default class Viewer {
         c.stop_propagation();
         c.notify();
       })
-      .child(bevel(u, "window", inner, { pad: mac() ? 0 : 2, bg: C.face }).size_full()));
+      .child(bevel(u, "window", inner, { pad: 2, bg: C.face }).size_full()));
   }
 }

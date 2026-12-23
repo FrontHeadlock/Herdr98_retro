@@ -3,9 +3,17 @@
 // Herdr Desktop's shipped Changes mod (Apache-2.0, see NOTICE).
 // Nothing here touches the app, so it runs under `node --test` (git.test.mjs).
 
+/** The last part of a path. */
+export const base = (path) => String(path).split("/").pop();
+/** "1 commit", "2 commits"; `many` for a plural of its own. */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The last line of an error: git's own reason, after whatever it printed before. */
+export const lastLine = (e) => String(e?.message ?? e).split("\n").filter(Boolean).pop() ?? "";
+
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie): the folder watch would see it,
-// and every refresh would start the next one.
-export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false", "-c", "core.quotePath=false"];
+// and every refresh would start the next one. A file's name is that file and nothing else: "app/[id]/page.tsx" is not
+// a pattern.
+export const READ = ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false", "-c", "core.quotePath=false"];
 export const STATUS = [...READ, "status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=all"];
 /** The most changed files that are listed. */
 export const MOST_FILES = 1000;
@@ -36,23 +44,21 @@ export function parseBranch(line) {
 /**
  * `git status --porcelain=v1 -z -b --no-renames`: { branch, files, total }. A file is { path, x, y (the index
  * and working tree letters), status: "M" | "A" | "D" | "U" | "?", staged, fresh (not tracked), conflict }.
- * `total` counts every changed file; `files` holds the first `most`.
+ * `total` counts every changed file; `files` holds the first `most`, and of more than that the ones in the index
+ * (staged, or in conflict) before the others: they decide what a commit takes, and whether there can be one.
  */
 export function parseStatus(stdout, most = MOST_FILES) {
   const entries = String(stdout ?? "").split("\0").filter(Boolean);
-  let branch = parseBranch("");
-  const files = [];
-  let total = 0;
-  for (const entry of entries) {
-    if (entry.startsWith("## ")) { branch = parseBranch(entry); continue; }
-    if (entry.length < 4 || entry.startsWith("!!")) continue;
-    total++;
-    if (files.length >= most) continue;
+  const branch = parseBranch(entries.find((entry) => entry.startsWith("## ")));
+  let changed = entries.filter((entry) => entry.length >= 4 && !entry.startsWith("## ") && !entry.startsWith("!!"));
+  const total = changed.length, indexed = (entry) => !" ?".includes(entry[0]);
+  if (total > most) changed = [...changed.filter(indexed), ...changed.filter((entry) => !indexed(entry))].slice(0, most);
+  const files = changed.map((entry) => {
     const x = entry[0], y = entry[1], path = entry.slice(3), fresh = x === "?";
     const conflict = x === "U" || y === "U" || (x === "A" && y === "A") || (x === "D" && y === "D");
     const status = conflict ? "U" : fresh ? "?" : x === "D" || y === "D" ? "D" : x === "A" ? "A" : "M";
-    files.push({ path, x, y, status, fresh, conflict, staged: !conflict && !fresh && x !== " " });
-  }
+    return { path, x, y, status, fresh, conflict, staged: !conflict && !fresh && x !== " " };
+  });
   return { branch, files, total };
 }
 
@@ -100,7 +106,8 @@ export function branchLine(b, up = "+", down = "-") {
 // ---- viewed marks: { key: [add, del, sum] }, newest last. A mark holds as long as the file's line counts are
 // what they were; `sum` (diff.js changes(), known once the diff was read) catches an edit that kept the counts.
 
-export const VIEWED_MOST = 400;
+/** The most marks that are kept, of all repositories together: as many files as one of them lists. */
+export const VIEWED_MOST = MOST_FILES;
 export const fileKey = (on, root, path) => JSON.stringify([on ?? null, root, path]);
 const sig = (f) => [f.fresh ? -1 : f.add ?? 0, f.fresh ? -1 : f.del ?? 0];
 
