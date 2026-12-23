@@ -3,7 +3,8 @@
 //   unstage   git restore --staged -- <files>       (before the first commit: git rm --cached)
 //   commit    git commit -m <message>               what is staged, on the checked out branch
 //   fetch     git fetch [<remote>]                  remote-tracking branches only
-//   pull      git merge --ff-only <commit>          the upstream commit that was shown: fast-forward or nothing
+//   pull      git merge --ff-only --no-overwrite-ignore <commit>     the upstream commit that was shown:
+//                                                   fast-forward or nothing, and no file is overwritten
 //   push      git push [-u] <remote> refs/heads/<branch>:refs/heads/<branch>     never forced
 //   remove    git worktree remove <folder>          a linked worktree with nothing uncommitted and no other worktree
 //                                                   in it; never forced
@@ -133,7 +134,8 @@ export function writer(exec) {
 
     /**
      * Fast-forwards the checked out branch to `sha` (the upstream commit that was shown), or does nothing: no
-     * merge commit, no rebase. Git keeps uncommitted work, and refuses when a file of it would be overwritten.
+     * merge commit, no rebase. Git keeps uncommitted work, and refuses when a file of it would be overwritten, one
+     * it ignores too (by itself it replaces those without a word).
      * Throws Moved when `branch` (a short name) is given and is not the one checked out.
      */
     async pull(root, on, sha, branch) {
@@ -142,7 +144,7 @@ export function writer(exec) {
       if (branch !== undefined && !(await onBranch(root, on, branch))) throw new Moved(MOVED);
       const under = await doing(root, on);
       if (under) throw new Error(`A ${under} is under way in this checkout. Finish or abort it in a terminal first.`);
-      await git(root, on, ["merge", "--ff-only", sha], 120000);
+      await git(root, on, ["merge", "--ff-only", "--no-overwrite-ignore", sha], 120000);
       return { sha: await out(root, on, ["rev-parse", "HEAD"]) };
     },
 
