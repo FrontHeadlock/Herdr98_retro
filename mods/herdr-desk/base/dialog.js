@@ -381,7 +381,8 @@ export default class Dialog {
         this.buttons(
           u,
           bs.map((b, i) =>
-            this.btn(u, `b${i}`, b.label, () => {
+            this.btn(u, `b${i}`, b.label, (e) => {
+              if (e.click_count > 1) return; // the second click of the double click that opened this is no answer
               this.close();
               perform(b.act);
             }, { default: b.default }),

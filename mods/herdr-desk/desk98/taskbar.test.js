@@ -34,6 +34,20 @@ test("Close in a tab's right-click menu asks before it ends the tab's programs",
   assert.deepEqual([host.overlays.at(-1).props.kind, host.overlays.at(-1).props.title], ["confirm", "Close Tab"]);
 });
 
+test("Close Tab and Confirm Folder Delete: Enter is No, and only Yes closes", async () => {
+  await open({ part: "desk98", role: "taskbar" });
+  for (const [command, closes] of [["close_tab", "tab.close"], ["close_space", "space.close"]]) {
+    host.deliverCommand(command);
+    await flush();
+    const question = await open({ ...host.overlays.at(-1).props, overlay: host.overlays.length });
+    host.runs = [];
+    question.part.role.key({ key: "enter", modifiers: {} }, host.cx);
+    assert.deepEqual(host.runs, [], command);
+    node(question.render(host.cx), "dlg-b0~btn").attrs.on_click({ click_count: 1 }, host.cx);
+    assert.deepEqual(host.runs.map((r) => r.name), [closes]);
+  }
+});
+
 test("Refresh on the desktop switches to the layout that is shown, a renamed copy too", async () => {
   host.shared.set("layout", "my_copy");
   const desk = await open({ part: "desk98", role: "desktop", columns: 2 });

@@ -40,12 +40,15 @@ test("End Task names the terminal and asks; only Yes ends it, and Enter is No", 
   assert.deepEqual(host.runs, [{ name: "terminal.kill", args: { terminal: "t3" } }]);
 });
 
-test("a double click on End Task asks once, about the one terminal", async () => {
+test("a double click on End Task asks once, about the one terminal, and does not answer", async () => {
   const view = await open({ kind: "taskman" });
   click(view, "task-t3");
   click(view, "dlg-end~btn");
   click(view, "dlg-end~btn", 2);
   assert.deepEqual(asked(), [["confirm", "t3"]]);
+  // The question may open under the pointer: the second click is then on its Yes.
+  click(await open(host.overlays[0].props), "dlg-b0~btn", 2);
+  assert.deepEqual(host.runs, []);
 });
 
 test("the selected terminal stays selected when one above it ends", async () => {

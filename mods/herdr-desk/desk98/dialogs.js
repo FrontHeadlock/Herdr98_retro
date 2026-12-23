@@ -2,9 +2,10 @@
 // { dialog: d } as what a menu item does.
 
 const prompt = (title, text, icon, command, args, more) => ({ kind: "prompt", title, text, icon, ...more, command: { name: command, args } });
+// Enter is No: what these end does not come back, and an agent may be at work in it.
 const confirm = (title, text, run) => ({
   kind: "confirm", title, icon: "warning", text,
-  buttons: [{ label: "&Yes", default: true, act: { run } }, { label: "&No" }],
+  buttons: [{ label: "&Yes", act: { run } }, { label: "&No", default: true }],
 });
 
 export const newSpace = () => prompt("New Space", "Type a name for the new space:", "folder", "space.new", {}, { machines: true });
