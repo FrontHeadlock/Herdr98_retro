@@ -42,4 +42,5 @@ jobs:
             Put each problem on its line with mcp__github_inline_comment__create_inline_comment (confirmed: true).
             GitHub takes no comment on a line outside the diff: those problems go in the last comment, with file and line.
             End with that one comment (`gh pr comment`): what you followed, and what you found or that you found nothing.
-          claude_args: --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+          # opus, not a full model name: the Claude Code that the action installs can be older than the newest model.
+          claude_args: --model opus --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
