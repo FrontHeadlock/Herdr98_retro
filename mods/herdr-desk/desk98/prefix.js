@@ -6,6 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, checking, panes, run, settings, openOverlay, closeOverlay } from "herdr";
 import { C, unit, root, openDialog } from "../base/kit.js";
 import { findBlock } from "../w98.js";
+import { closeTerminal } from "./dialogs.js";
 
 const TASKBAR_H = 28; // the layout's taskbar block, layout px
 const WAIT_MS = 3000;
@@ -55,13 +56,7 @@ function act(key, { pane, tab }) {
   if (key === '"') return run("pane.split", { pane, direction: "down" });
   if (key === "z") return run("pane.zoom", { pane });
   if (ARROWS.includes(key)) return run("pane.go", { direction: key });
-  if (key !== "x") return;
-  openDialog("confirm", {
-    title: "Close Terminal",
-    icon: "warning",
-    text: `Are you sure you want to close this terminal?\nIts programs will be ended.\n\n${String(terminal.name || terminal.title || pane).slice(0, 60)}`,
-    buttons: [{ label: "&Yes", act: { run: ["pane.close", { pane }] } }, { label: "&No", default: true }],
-  });
+  if (key === "x") openDialog("confirm", closeTerminal(terminal));
 }
 
 export default class Prefix {
