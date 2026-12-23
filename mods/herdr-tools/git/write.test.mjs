@@ -328,6 +328,23 @@ test("removeTree refuses: uncommitted work, the main checkout, a locked one, a s
   } finally { rmSync(r.top, { recursive: true, force: true }); }
 });
 
+test("removeTree refuses a folder that holds another worktree: git would delete that one's uncommitted work too", async () => {
+  const r = withTree();
+  try {
+    const inner = join(r.path, "build", "inner");
+    sh(r.dir, "worktree", "add", "-q", "-b", "inner", inner);
+    writeFileSync(join(inner, "work.txt"), "not committed\n");
+    const t = await w.tree(r.dir, null, r.path);
+    assert.deepEqual([t.changed, t.ignored, t.inner], [[], ["build/"], [inner]]);
+    await assert.rejects(w.removeTree(r.dir, null, r.path), /build\/inner/);
+    assert.equal(existsSync(join(inner, "work.txt")), true);
+    // One whose folder is gone already holds nothing: it does not keep the outer one.
+    rmSync(inner, { recursive: true, force: true });
+    await w.removeTree(r.dir, null, r.path);
+    assert.equal(existsSync(r.path), false);
+  } finally { rmSync(r.top, { recursive: true, force: true }); }
+});
+
 test("pruneTrees forgets worktrees whose folders are gone, and only those", async () => {
   const r = withTree();
   try {

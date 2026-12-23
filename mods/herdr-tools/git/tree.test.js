@@ -50,3 +50,10 @@ test("a clean worktree: what git ignores is listed, and Remove deletes that fold
   await answer(trees, status);
   assert.deepEqual([removals(), host.closedOverlays], [[SIDE], ["o1"]]);
 });
+
+test("a worktree that holds another one: the dialog names it, and Remove is off", async () => {
+  const dialog = await openRemove(listed([MAIN, "main"], [SIDE, "side"], [`${SIDE}/trees/inner`, "inner"]), "!! trees/\0");
+  const drawn = dialog.render(host.cx);
+  assert.match(texts(drawn).join("\n"), /trees\/inner/);
+  assert.equal(node(drawn, "gdl-ok~btn").attrs.on_click, undefined);
+});
