@@ -1,4 +1,5 @@
-// The Markdown viewer's Source view: the document as it was written. tools/test.sh mods/herdr-desk/desk98/document.test.js
+// The Markdown viewer: Source shows the document as it was written, and a document that does not answer holds up no
+// other. tools/test.sh mods/herdr-desk/desk98/document.test.js
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -16,19 +17,39 @@ beforeEach(() => {
 });
 afterEach(() => host.restoreGlobals());
 
+// The viewer, and a way to draw it with what it has read by then.
+function open() {
+  host.props = { part: "desk98", role: "viewer" };
+  const view = new Desk();
+  view.init(host.props, host.cx);
+  return { view, draw: async () => { view.render(host.cx); await host.advance(1); return view.render(host.cx); } };
+}
+
 test("Source shows any document in a fence longer than its own, and follows the file", async () => {
   // More inline code than one call takes arguments: Herdr's JavaScript stops at 65,535, Node's a little later.
   const text = "`a` ".repeat(150_000) + "````";
   host.files.set(FILE, text);
-  host.props = { part: "desk98", role: "viewer" };
-  const view = new Desk();
-  view.init(host.props, host.cx);
-  const draw = async () => { view.render(host.cx); await host.advance(1); return view.render(host.cx); };
+  const { view, draw } = open();
   node(await draw(), "dv-source~btn").attrs.on_click({}, host.cx);
   assert.ok(texts(await draw()).includes(`\`\`\`\`\`\n${text}\n\`\`\`\`\``));
   host.files.set(FILE, "changed");
   await host.advance(4000);
   assert.ok(texts(await draw()).includes("```\nchanged\n```"));
+  await view.close(host.cx);
+  await flush();
+});
+
+test("a document that does not answer holds up only itself", async (t) => {
+  let answer;
+  t.mock.method(host, "readTextFile", (path) => path === FILE ? "the next one" : new Promise((resolve) => { answer = resolve; }));
+  host.shared.set("desk98.docs", { t1: { path: "/srv/asleep.md", on: "box", split: false } });
+  const { view, draw } = open();
+  assert.ok(texts(await draw()).includes("Loading..."));
+  host.shared.set("desk98.docs", { t1: { path: FILE, on: null, split: false } });
+  assert.ok(texts(await draw()).includes("the next one"));
+  answer("too late");
+  await flush();
+  assert.ok(texts(await draw()).includes("the next one"), "a late answer does not take its place");
   await view.close(host.cx);
   await flush();
 });

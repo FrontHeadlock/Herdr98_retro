@@ -68,8 +68,8 @@ export default class Viewer {
     this.findState = InputState.new({ value: "" });
     this.findState.on("change", (_, c) => c.notify());
     this.findState.on("submit", (_, c) => c.notify());
-    // target: the document shown, { key, tab, path, on }; text: what was read of it, null until then; fenced: that
-    // text for the Source view, kept while it stays, as making it goes through all of it.
+    // target: the document shown, { key, tab, path, on, reading }; text: what was read of it, null until then;
+    // fenced: that text for the Source view, kept while it stays, as making it goes through all of it.
     this.target = null;
     this.text = null;
     this.error = "";
@@ -123,8 +123,8 @@ export default class Viewer {
 
   read(cx) {
     const target = this.target;
-    if (!target || this.reading) return;
-    this.reading = true;
+    if (!target || target.reading) return;
+    target.reading = true; // kept on the document: one that does not answer holds up only itself
     this.dirty = false;
     cx.spawn(async (c) => {
       let text = null, error = "";
@@ -134,7 +134,7 @@ export default class Viewer {
       } catch (e) {
         error = String(e);
       }
-      this.reading = false;
+      target.reading = false;
       this.last = Date.now();
       if (this.target !== target || (text === this.text && error === this.error)) return;
       if (text !== null) Object.assign(this, { text, fenced: null });
@@ -174,7 +174,7 @@ export default class Viewer {
     this.retarget(cx);
     const u = unit(), target = this.target;
     if (!target || checking()) return root(u, div().size_full().bg(C.face));
-    if (this.text === null && !this.error && !this.reading) cx.timer.after(1, (c) => this.read(c));
+    if (this.text === null && !this.error && !target.reading) cx.timer.after(1, (c) => this.read(c));
     const hits = this.hits();
     const tools = v_flex().flex_none().gap(u(2));
     if (this.finding) tools.child(this.findBar(u, hits));
