@@ -135,7 +135,9 @@ const OPS = {
   async resolve(req, io, on) {
     const { sh, job, step } = io;
     step("Applying your choices…");
-    const now = lines(await sh(CONFLICTS, [req.repo], on)).filter((f) => !isMetadata(f));
+    const replay = await sh(CONFLICTS, [req.repo], on);
+    if (replay.code !== 0) return error(lastLine(replay.stderr) || "Could not start the merge; nothing changed");
+    const now = lines(replay).filter((f) => !isMetadata(f));
     if (now.some((f) => !req.choices[f])) {
       // The remote moved since the preview: other files conflict now. Ask again instead of guessing.
       await sh(ABORT, [req.repo], on);
@@ -145,7 +147,7 @@ const OPS = {
     }
     const meta = await mergeMetadataFiles(req.repo, on, sh);
     if (meta) { await sh(ABORT, [req.repo], on); return error(meta); }
-    const r = await sh(RESOLVE, [req.repo, ...Object.entries(req.choices).map(([p, side]) => `${p}=${side}`)], on);
+    const r = await sh(RESOLVE, [req.repo, ...now.map((f) => `${f}=${req.choices[f]}`)], on);
     if (r.code !== 0) { await sh(ABORT, [req.repo], on); return error(lastLine(r.stderr) || "Could not apply the choices; nothing changed"); }
     if (!req.push) {
       // Stopped by a plain pull: merge the choices and sync, but leave pushing to the person.
@@ -182,7 +184,9 @@ const OPS = {
 async function stopOnConflict(r, repo, on, { sh, step }, push) {
   if (!repo || !/both changed|merge was undone|conflict/i.test(`${r.stdout}\n${r.stderr}`)) return false;
   step("Reading conflicts…");
-  const all = lines(await sh(CONFLICTS, [repo], on));
+  const replay = await sh(CONFLICTS, [repo], on);
+  if (replay.code !== 0) return false;
+  const all = lines(replay);
   const files = all.filter((f) => !isMetadata(f));
   if (!files.length && all.length) {
     step("Merging skill records…");

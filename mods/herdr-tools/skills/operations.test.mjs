@@ -76,3 +76,36 @@ test("an uncommitted edit to a file that is not in conflict does not stop it, an
   assert.equal((await applyChoices()).kind, "done");
   assert.deepEqual([read("a.md"), read("c.md")], ["a, local\n", "c, not committed\n"]);
 });
+
+test("an uncommitted edit to a file in conflict stops Apply choices before it starts, and is kept", async () => {
+  write("a.md", "a, not committed\n");
+  const result = await applyChoices();
+  assert.deepEqual([result.kind, read("a.md"), mergeUnderWay()], ["error", "a, not committed\n", false]);
+  assert.match(result.text, /Commit your changes/);
+  assert.equal("conflict" in result, false, "the panel still offers the choices for another try");
+});
+
+test("a merge someone is resolving by hand is left alone, by Apply choices and by Pull", async () => {
+  assert.throws(() => git(source, "merge", "origin/main"));
+  write("a.md", "a, by hand\n");
+  const applied = await applyChoices();
+  assert.deepEqual([applied.kind, read("a.md"), mergeUnderWay()], ["error", "a, by hand\n", true]);
+  assert.match(applied.text, /A merge is under way/);
+  assert.deepEqual([(await pull()).kind, read("a.md"), mergeUnderWay()], ["error", "a, by hand\n", true]);
+});
+
+test("a choice for a file that is no longer in conflict does not touch that file", async () => {
+  commit(source, { "b.md": "b, remote\n" }, "take b.md from the remote by hand");
+  write("b.md", "b, not committed\n");
+  assert.equal((await applyChoices()).kind, "done");
+  assert.deepEqual([read("a.md"), read("b.md")], ["a, local\n", "b, not committed\n"]);
+});
+
+test("choices for a merge that was finished in a terminal since then change nothing", async () => {
+  git(source, "merge", "-q", "-X", "ours", "origin/main");
+  const head = git(source, "rev-parse", "HEAD");
+  write("a.md", "a, not committed\n");
+  const result = await applyChoices();
+  assert.deepEqual([result.kind, read("a.md"), git(source, "rev-parse", "HEAD")], ["error", "a, not committed\n", head]);
+  assert.match(result.text, /pull again/);
+});
