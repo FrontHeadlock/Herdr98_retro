@@ -54,3 +54,9 @@ test("x asks, with No as Enter; after 3 s a key does nothing; a held or bare mod
     assert.deepEqual(await strip(key), { ran: [], asked: [], closed: 0 });
   }
 });
+
+test("x names the terminal it would close, and Yes closes that one", async () => {
+  const { asked: [question] } = await strip(X);
+  assert.equal(question.text, "Are you sure you want to close this terminal?\nIts programs will be ended.\n\nzsh");
+  assert.deepEqual(question.buttons[0], { label: "&Yes", act: { run: ["pane.close", { pane: "p1" }] } });
+});
