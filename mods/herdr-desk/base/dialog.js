@@ -19,7 +19,7 @@ import {
 } from "herdr";
 import {
   C, ASSETS, MONTHS, DOS, unit, root, win, bevel, button, field, well, label, icon, programIcon, sfx, perform, etch,
-  scale, gradient, openDialog, userName,
+  gradient, openDialog, userName,
 } from "./kit.js";
 
 const KIND_TITLE = {
@@ -53,6 +53,7 @@ export default class Dialog {
     this.choice = 0;
     this.sel = 0;
     this.page = 0;
+    this.changes = {}; // Display Properties: what was picked and not applied yet, by its shared key
     this.machines = [];
     this.machine = null;
     if (this.kind === "run" && p.value === undefined) {
@@ -169,8 +170,9 @@ export default class Dialog {
       else if (m.control && e.key === "w") this.text = this.text.replace(/\S+\s*$/, "");
       else if (m.control && e.key === "a") this.fresh = true;
       else if (e.key_char && !m.control && !m.platform) this.text = (this.fresh ? "" : this.text) + e.key_char;
-      else if (e.key === "left" && this.machines.length) this.pickMachine(-1);
-      else if (e.key === "right" && this.machines.length) this.pickMachine(1);
+      // Not Left and Right: one presses those to mend the name.
+      else if (e.key === "up" && this.machines.length) this.pickMachine(-1);
+      else if (e.key === "down" && this.machines.length) this.pickMachine(1);
       else return;
       if (!(m.control && e.key === "a")) this.fresh = false;
     } else if (this.kind === "shutdown") {
@@ -216,9 +218,22 @@ export default class Dialog {
         this.close();
         run("layout.switch", { name: "main" });
         return;
+      case "display":
+        this.apply();
+        this.close();
+        return;
       default:
         this.close();
     }
+  }
+
+  // Display Properties: OK and Apply. The other ways out only close, which drops what was picked.
+  apply() {
+    for (const [key, value] of Object.entries(this.changes)) {
+      if (key === "win98.desktop") setDesktop(value);
+      else setShared(key, value);
+    }
+    this.changes = {};
   }
 
   runIt() {
@@ -582,9 +597,11 @@ export default class Dialog {
             );
         }),
       );
-    const desktop = shared("win98.desktop") ?? "#008080";
+    const now = (key) => (key in this.changes ? this.changes[key] : shared(key));
+    const pick = (key, value) => { this.changes[key] = value; };
+    const desktop = now("win98.desktop") ?? "#008080";
     const colors = [["(None)", "#008080"], ["Black", "#000000"], ["Navy", "#000080"], ["Plum", "#5c3566"], ["Forest", "#004000"], ["Clouds", "clouds"]];
-    const scaleNow = scale();
+    const scaleNow = now("win98.scale") === 2 ? 2 : 1;
     const page = [
       v_flex()
         .gap(u(8))
@@ -621,7 +638,10 @@ export default class Dialog {
                   .px(u(2))
                   .items_center()
                   .when(desktop === c, (el) => el.bg(C.select).text_color(C.selectText))
-                  .on_click(() => setDesktop(c))
+                  .on_click((_e, cx) => {
+                    pick("win98.desktop", c);
+                    cx.notify();
+                  })
                   .child(n),
               ),
             ),
@@ -631,18 +651,18 @@ export default class Dialog {
       v_flex()
         .gap(u(10))
         .p(u(6))
-        .child(this.check(u, "snd", "Play &sounds (startup, dialogs, games)", shared("win98.mute") !== true, () => setShared("win98.mute", shared("win98.mute") !== true)))
-        .child(this.check(u, "clippy", "Show the &Office Assistant", shared("win98.clippy") !== "off", () => setShared("win98.clippy", shared("win98.clippy") === "off" ? "on" : "off")))
+        .child(this.check(u, "snd", "Play &sounds (startup, dialogs, games)", now("win98.mute") !== true, () => pick("win98.mute", now("win98.mute") !== true)))
+        .child(this.check(u, "clippy", "Show the &Office Assistant", now("win98.clippy") !== "off", () => pick("win98.clippy", now("win98.clippy") === "off" ? "on" : "off")))
         // Herdr98_retro: the boot screen and the welcome on starting Herdr (desk98/taskbar.js, boot).
-        .child(this.check(u, "boot", "Show the &boot screen when Herdr starts", shared("win98.bootscreen") !== "off", () => setShared("win98.bootscreen", shared("win98.bootscreen") === "off" ? "on" : "off")))
+        .child(this.check(u, "boot", "Show the &boot screen when Herdr starts", now("win98.bootscreen") !== "off", () => pick("win98.bootscreen", now("win98.bootscreen") === "off" ? "on" : "off")))
         .child(etch(u))
         .child(v_flex().text_color(C.dim).children(lines("Sounds also follow Herdr's own setting\n(Control Panel > Alerts)."))),
       v_flex()
         .gap(u(10))
         .p(u(6))
         .child(label("Font size:"))
-        .child(this.radio(u, "s1", "&Small Fonts (pixel perfect)", scaleNow === 1, () => setShared("win98.scale", 1)))
-        .child(this.radio(u, "s2", "&Large Fonts (every pixel doubled)", scaleNow === 2, () => setShared("win98.scale", 2)))
+        .child(this.radio(u, "s1", "&Small Fonts (pixel perfect)", scaleNow === 1, () => pick("win98.scale", 1)))
+        .child(this.radio(u, "s2", "&Large Fonts (every pixel doubled)", scaleNow === 2, () => pick("win98.scale", 2)))
         .child(etch(u))
         .child(v_flex().text_color(C.dim).children(lines(`Herdr's zoom is ${settings()?.zoom ?? 1}x; Herdr 98 draws whole\npixels at any zoom.`))),
     ][this.page];
@@ -654,9 +674,12 @@ export default class Dialog {
       .child(div().h(u(10)))
       .child(
         this.buttons(u, [
-          this.btn(u, "ok", "OK", () => this.close(), { default: true }),
+          this.btn(u, "ok", "OK", () => this.ok(), { default: true }),
           this.btn(u, "cancel", "Cancel", () => this.close()),
-          this.btn(u, "apply", "&Apply", null, { disabled: true }),
+          this.btn(u, "apply", "&Apply", (_e, cx) => {
+            this.apply();
+            cx.notify();
+          }, { disabled: !Object.keys(this.changes).length }),
         ], "end"),
       );
   }

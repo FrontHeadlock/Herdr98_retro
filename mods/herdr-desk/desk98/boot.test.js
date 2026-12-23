@@ -59,10 +59,12 @@ test("Display Properties > Effects has the switch, on by default, and it turns t
   await flush();
   view.part.role.page = 1;
   const box = () => node(view.render(host.cx), "check-boot");
+  const apply = () => node(view.render(host.cx), "dlg-apply~btn").attrs.on_click(null, host.cx);
   assert.ok(box(), texts(view.render(host.cx)).join(" | "));
   assert.ok(texts(box()).join("").replace("&", "").includes("Show the boot screen when Herdr starts"));
-  box().attrs.on_click(null, host.cx);
-  assert.equal(host.shared.get("win98.bootscreen"), "off");
-  box().attrs.on_click(null, host.cx);
-  assert.equal(host.shared.get("win98.bootscreen"), "on");
+  for (const now of ["off", "on"]) {
+    box().attrs.on_click(null, host.cx);
+    apply();
+    assert.equal(host.shared.get("win98.bootscreen"), now);
+  }
 });

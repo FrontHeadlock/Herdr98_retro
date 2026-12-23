@@ -48,6 +48,35 @@ test("Close Tab and Confirm Folder Delete: Enter is No, and only Yes closes", as
   }
 });
 
+test("New Space: Left and Right are for the name, Up and Down pick the computer", async () => {
+  host.hc = () => ({ code: 0, stdout: JSON.stringify({ machines: [{ name: "box" }] }), stderr: "" });
+  await open({ part: "desk98", role: "taskbar" });
+  for (const [key, machine] of [["left", ""], ["right", ""], ["up", "box"], ["down", "box"]]) {
+    host.deliverCommand("new_space");
+    await flush();
+    const prompt = await open({ ...host.overlays.at(-1).props, overlay: host.overlays.length });
+    host.runs = [];
+    for (const k of ["a", key, "enter"]) prompt.part.role.key({ key: k, key_char: k === "a" ? k : null, modifiers: {} }, host.cx);
+    assert.deepEqual(host.runs, [{ name: "space.new", args: { name: "a", machine } }], key);
+  }
+});
+
+test("Display Properties: a click only picks, OK, Enter and Apply change it, Cancel and Esc do not", async () => {
+  const press = (key) => (dialog) => dialog.part.role.key({ key, modifiers: {} }, host.cx);
+  const click = (id) => (dialog) => node(dialog.render(host.cx), id).attrs.on_click({}, host.cx);
+  const same = [undefined, undefined, []], changed = [2, "#5c3566", ["layout.set"]];
+  const now = () => [host.shared.get("win98.scale"), host.shared.get("win98.desktop"), host.runs.map((r) => r.name)];
+  for (const [leave, want] of [[click("dlg-cancel~btn"), same], [press("escape"), same], [click("dlg-ok~btn"), changed], [press("enter"), changed], [click("dlg-apply~btn"), changed]]) {
+    host.shared.clear();
+    host.runs = [];
+    const dialog = await open({ part: "base", role: "dialog", kind: "display", overlay: 1 });
+    for (const id of ["bg-Plum", "dtab-2", "radio-s2"]) click(id)(dialog);
+    assert.deepEqual(now(), same);
+    leave(dialog);
+    assert.deepEqual(now(), want);
+  }
+});
+
 test("Refresh on the desktop switches to the layout that is shown, a renamed copy too", async () => {
   host.shared.set("layout", "my_copy");
   const desk = await open({ part: "desk98", role: "desktop", columns: 2 });
