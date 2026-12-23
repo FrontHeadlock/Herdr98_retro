@@ -1,7 +1,8 @@
 // The confirm dialog for tidying worktrees (role "tree", opened from the Branches view's worktree rows).
 //   remove   one linked worktree: its folder is deleted, its branch and commits stay. Shown first: what is
 //            uncommitted in it (then it is not removed: that work would be lost, and nothing is forced here), the
-//            terminals that are in it (close them first), and what git ignores there, which goes with the folder.
+//            terminals and other worktrees that are in it (close or remove them first), and what git ignores there,
+//            which goes with the folder.
 //   prune    forgets the worktrees whose folders are already gone; nothing on disk is deleted.
 //   branch   deletes one local branch that is checked out nowhere. The commits nothing else keeps are listed, and
 //            with any of them the box "Delete it and lose them" has to be ticked first.
@@ -15,7 +16,7 @@ import { C, unit, root, field, bevel, checkMark } from "../w98.js";
 import { frame, headline, fact, line, commitList, errorBox, buttons } from "./dialog.js";
 import { DONE, PIN, terminalsIn } from "./repo.js";
 import { plural } from "./git.js";
-import { writer, Moved } from "./write.js";
+import { writer, holdsOthers, Moved } from "./write.js";
 
 const git = writer(exec);
 const base = (p) => String(p).split("/").filter(Boolean).pop() ?? String(p);
@@ -66,6 +67,7 @@ export default class TreeDialog {
     if (t.main) return { text: "This is the repository's main checkout: it is not removed here." };
     if (t.prunable) return { text: "Its folder is already gone. Use Forget on its row instead." };
     if (t.locked) return { text: "This worktree is locked. Unlock it in a terminal first (git worktree unlock)." };
+    if (t.inner.length) return { text: holdsOthers(t) };
     if (t.only.count) return { text: `${plural(t.only.count, "commit is", "commits are")} on no branch here and would be lost. Give them one first, in a terminal: git branch <name> ${t.sha.slice(0, 7)}` };
     const open = terminalsIn(t.path, p.on);
     if (open) return { text: `${plural(open, "terminal is", "terminals are")} in this folder. Close ${open === 1 ? "it" : "them"} first: an agent whose folder is deleted under it breaks.` };

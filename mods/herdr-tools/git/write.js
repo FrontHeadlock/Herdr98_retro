@@ -3,9 +3,11 @@
 //   unstage   git restore --staged -- <files>       (before the first commit: git rm --cached)
 //   commit    git commit -m <message>               what is staged, on the checked out branch
 //   fetch     git fetch [<remote>]                  remote-tracking branches only
-//   pull      git merge --ff-only <commit>          the upstream commit that was shown: fast-forward or nothing
+//   pull      git merge --ff-only --no-overwrite-ignore <commit>     the upstream commit that was shown:
+//                                                   fast-forward or nothing, and no file is overwritten
 //   push      git push [-u] <remote> refs/heads/<branch>:refs/heads/<branch>     never forced
-//   remove    git worktree remove <folder>          a linked worktree with nothing uncommitted in it; never forced
+//   remove    git worktree remove <folder>          a linked worktree with nothing uncommitted and no other worktree
+//                                                   in it; never forced
 //   prune     git worktree prune                    forgets worktrees whose folders are already gone
 //   delete    git branch -D <branch>                a local branch that is checked out nowhere. Checked here first:
 //                                                   the commits no other branch, tag or remote has are counted, and
@@ -14,7 +16,7 @@
 // push --force (or a "+" refspec), tags, deleting a branch on a remote. Hooks and signing run as they would in a terminal. The functions take the program runner (herdr's `exec`), so they run under `node --test`
 // against real repositories (write.test.mjs).
 
-import { parseStaged, parseIdent, commitText } from "./git.js";
+import { parseStaged, parseIdent, commitText, plural } from "./git.js";
 import { LOG_FORMAT, parseLog, oid, parseWorktrees } from "./history.js";
 
 const QUOTE = ["-c", "core.quotePath=false"];
@@ -46,6 +48,12 @@ const said = (r, what) => {
 /** The staged files changed after the person was shown them: `staged` holds what is staged now. */
 export class StagedChanged extends Error {
   constructor(staged) { super("The staged files changed. Check the list, then commit again."); this.staged = staged; }
+}
+
+/** Why a worktree with others in its folder is not removed: the dialog says it before, removeTree when it is asked anyway. */
+export function holdsOthers({ path, inner }) {
+  const names = inner.map((other) => other.slice(path.length + 1)).join(", ");
+  return `${plural(inner.length, "other worktree is", "other worktrees are")} inside this folder and would be deleted with it. Remove ${inner.length === 1 ? "it" : "them"} first: ${names}`;
 }
 
 /** HEAD or the branch is not what the person was shown: read again, nothing was sent or merged. */
@@ -126,7 +134,8 @@ export function writer(exec) {
 
     /**
      * Fast-forwards the checked out branch to `sha` (the upstream commit that was shown), or does nothing: no
-     * merge commit, no rebase. Git keeps uncommitted work, and refuses when a file of it would be overwritten.
+     * merge commit, no rebase. Git keeps uncommitted work, and refuses when a file of it would be overwritten, one
+     * it ignores too (by itself it replaces those without a word).
      * Throws Moved when `branch` (a short name) is given and is not the one checked out.
      */
     async pull(root, on, sha, branch) {
@@ -135,7 +144,7 @@ export function writer(exec) {
       if (branch !== undefined && !(await onBranch(root, on, branch))) throw new Moved(MOVED);
       const under = await doing(root, on);
       if (under) throw new Error(`A ${under} is under way in this checkout. Finish or abort it in a terminal first.`);
-      await git(root, on, ["merge", "--ff-only", sha], 120000);
+      await git(root, on, ["merge", "--ff-only", "--no-overwrite-ignore", sha], 120000);
       return { sha: await out(root, on, ["rev-parse", "HEAD"]) };
     },
 
@@ -232,9 +241,10 @@ export function writer(exec) {
 
     /**
      * One worktree as it is now: `{ found, main, mainPath, path (as git spells it), sha, branch, detached, locked,
-     * prunable, changed, ignored, only }`. changed: what is uncommitted in it (lost if the folder went); ignored:
-     * what git ignores there (deleted with the folder without a word from git); only: for a worktree on no branch,
-     * the commits that nothing else keeps.
+     * prunable, inner, changed, ignored, only }`. inner: the folders of other worktrees inside this one (they would
+     * go with it, what is uncommitted in them too); changed: what is uncommitted in it (lost if the folder went);
+     * ignored: what git ignores there (deleted with the folder without a word from git); only: for a worktree on no
+     * branch, the commits that nothing else keeps.
      */
     async tree(root, on, path) {
       const list = await this.trees(root, on), asked = String(path).length > 1 ? String(path).replace(/\/+$/, "") : String(path);
@@ -245,7 +255,8 @@ export function writer(exec) {
         if (real.length === 1) at = list.findIndex((t) => t.path === real[0]);
       }
       const t = list[at];
-      const res = { found: at >= 0, main: at === 0, mainPath: list[0]?.path ?? root, path: t?.path ?? asked, sha: t?.sha ?? null, branch: t?.branch ?? null, detached: Boolean(t?.detached), locked: Boolean(t?.locked), prunable: Boolean(t?.prunable), changed: [], ignored: [], only: { count: 0, commits: [] } };
+      const inner = t ? list.filter((other) => !other.prunable && other.path.startsWith(`${t.path}/`)).map((other) => other.path) : [];
+      const res = { found: at >= 0, main: at === 0, mainPath: list[0]?.path ?? root, path: t?.path ?? asked, sha: t?.sha ?? null, branch: t?.branch ?? null, detached: Boolean(t?.detached), locked: Boolean(t?.locked), prunable: Boolean(t?.prunable), inner, changed: [], ignored: [], only: { count: 0, commits: [] } };
       if (!t || t.bare) return res;
       // On no branch, its commits are kept by this worktree alone unless a branch, a tag or a remote has them too.
       if (t.detached && oid(t.sha)) res.only = await range(root, on, [t.sha, "--not", "--branches", "--remotes", "--tags"]);
@@ -257,8 +268,9 @@ export function writer(exec) {
 
     /**
      * Removes a linked worktree: its folder is deleted, its branch and commits stay. Refused for the main checkout,
-     * a locked worktree, one whose folder is gone (that is `prune`), one with anything uncommitted (git itself
-     * also refuses that, and it is never forced here), and one on no branch whose commits nothing else keeps.
+     * a locked worktree, one whose folder is gone (that is `prune`), one with another worktree inside, one with
+     * anything uncommitted (git itself also refuses that, and it is never forced here), and one on no branch whose
+     * commits nothing else keeps.
      */
     async removeTree(root, on, path) {
       const t = await this.tree(root, on, path);
@@ -266,6 +278,7 @@ export function writer(exec) {
       if (t.main) throw new Error("This is the repository's main checkout: it is not removed here.");
       if (t.prunable) throw new Error("Its folder is already gone: forget it instead.");
       if (t.locked) throw new Error("This worktree is locked. Unlock it in a terminal first (git worktree unlock).");
+      if (t.inner.length) throw new Error(holdsOthers(t));
       if (t.changed.length) throw new Error(`${t.changed.length} uncommitted ${t.changed.length === 1 ? "change" : "changes"} would be lost. Commit them, or discard them in a terminal, then try again.`);
       if (t.only.count) throw new Error(`${t.only.count} ${t.only.count === 1 ? "commit is" : "commits are"} on no branch and would be lost. Give them one first: git branch <name> ${t.sha.slice(0, 7)}`);
       // From the main checkout: the folder being removed may be the one this was asked from.

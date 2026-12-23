@@ -82,10 +82,13 @@ for p; do
 done`;
 
 // sh -c CONFLICTS <name> <repo>: replays the merge that push --pull undid and lists the files
-// both sides changed. The merge stays in progress until RESOLVE or ABORT.
+// both sides changed. The merge stays in progress until RESOLVE or ABORT. Fails, with nothing to
+// abort, when git does not start it (it keeps uncommitted work) or when someone else's is under way.
 export const CONFLICTS = `cd "$1" || exit 1
-git merge --abort 2>/dev/null || true
-git merge --no-ff --no-commit @{u} >/dev/null 2>&1 || true
+merging() { git rev-parse -q --verify MERGE_HEAD >/dev/null; }
+if merging; then echo "A merge is under way in the source. Finish or abort it in a terminal first." >&2; exit 1; fi
+git merge --no-ff --no-commit @{u} >/dev/null 2>&1
+if ! merging; then echo "Git could not start the merge. Commit your changes in the source, or pull again." >&2; exit 1; fi
 git -c core.quotePath=false diff --name-only --diff-filter=U`;
 
 // sh -c RESOLVE <name> <repo> <path=local|remote>...: takes one side of each file and commits the

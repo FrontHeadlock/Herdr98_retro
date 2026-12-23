@@ -4,7 +4,7 @@
 //   notepad  the global Notepad window the taskbar opens (syncWindows)
 //   prefix   the cmd-b prefix popup the taskbar opens (prefix.js)
 //   desktop  win98's desktop icons, in a grid
-//   window   a pane's title bar, win98's as it is (../base/window.js)
+//   window   a pane's title bar, win98's, but a terminal's x asks first (../base/window.js)
 
 import { View, div } from "gpui-kit";
 import { props } from "herdr";

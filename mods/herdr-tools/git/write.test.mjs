@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync, unlinkSync, chmodSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, unlinkSync, chmodSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writer, StagedChanged, Moved } from "./write.js";
@@ -201,6 +201,24 @@ test("pull refuses: a file it would overwrite, diverged branches; nothing moves 
   } finally { rmSync(r.top, { recursive: true, force: true }); }
 });
 
+test("pull stops at a file git ignores here and the upstream has, and leaves it as it is", async () => {
+  const r = trio();
+  try {
+    r.theirs("local.env", "theirs\n", "theirs: add local.env");
+    writeFileSync(join(r.me, ".git", "info", "exclude"), "local.env\n");
+    writeFileSync(join(r.me, "local.env"), "my own settings\n");
+    await w.fetch(r.me, null);
+    const before = r.at(r.me), { sha } = await w.incoming(r.me, null);
+    await assert.rejects(w.pull(r.me, null, sha), /local\.env/);
+    assert.equal(r.at(r.me), before);
+    assert.equal(readFileSync(join(r.me, "local.env"), "utf8"), "my own settings\n");
+    // Moved out of the way, as git asks: the pull goes through.
+    unlinkSync(join(r.me, "local.env"));
+    await w.pull(r.me, null, sha);
+    assert.equal(r.at(r.me), sha);
+  } finally { rmSync(r.top, { recursive: true, force: true }); }
+});
+
 test("push: to the upstream, only what was shown, never forced", async () => {
   const r = trio();
   try {
@@ -325,6 +343,23 @@ test("removeTree refuses: uncommitted work, the main checkout, a locked one, a s
     await assert.rejects(w.removeTree(r.dir, null, r.path), /locked/);
     assert.equal(existsSync(r.path), true);
     assert.equal((await w.trees(r.dir, null)).length, 2);
+  } finally { rmSync(r.top, { recursive: true, force: true }); }
+});
+
+test("removeTree refuses a folder that holds another worktree: git would delete that one's uncommitted work too", async () => {
+  const r = withTree();
+  try {
+    const inner = join(r.path, "build", "inner");
+    sh(r.dir, "worktree", "add", "-q", "-b", "inner", inner);
+    writeFileSync(join(inner, "work.txt"), "not committed\n");
+    const t = await w.tree(r.dir, null, r.path);
+    assert.deepEqual([t.changed, t.ignored, t.inner], [[], ["build/"], [inner]]);
+    await assert.rejects(w.removeTree(r.dir, null, r.path), /build\/inner/);
+    assert.equal(existsSync(join(inner, "work.txt")), true);
+    // One whose folder is gone already holds nothing: it does not keep the outer one.
+    rmSync(inner, { recursive: true, force: true });
+    await w.removeTree(r.dir, null, r.path);
+    assert.equal(existsSync(r.path), false);
   } finally { rmSync(r.top, { recursive: true, force: true }); }
 });
 
