@@ -54,7 +54,7 @@ for f in $FONTS; do [ ! -f "$APP/fonts/$f" ] || printf '%s\n' "$f" >> "$WORK/fon
 [ ! -s "$WORK/fonts" ] || say "Fonts: $(count fonts) removed (tools/build-fonts.py builds them again)"
 others=$(other_layouts)
 [ -z "$others" ] || say "note: these layouts use the same two mods and will not work without them: $(printf '%s' "$others" | tr '\n' ' ')"
-say "If $NAME is the layout on screen, switch to another one first: herdr-app do layout.switch '{\"name\":\"main\"}'"
+leave_first
 
 if [ "$DRY" = 1 ]; then say "Dry run: nothing was changed."; exit 0; fi
 ask "Remove them?" || stop "nothing was changed (--yes goes on without asking)"

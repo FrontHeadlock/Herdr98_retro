@@ -68,6 +68,7 @@ test("a first install copies the layout, the theme and the mods, adds the keys, 
   assert.deepEqual(JSON.parse(get(app, "keys.json")), { ...JSON.parse(KEYS), ...OURS });
   assert.equal(get(dir, "herdr.log"), `check ${app}/mods/herdr-desk\ncheck ${app}/mods/herdr-tools\n`);
   assert.equal(get(app, "mods/files/main.js"), "Herdr's own");
+  assert.doesNotMatch(r.out, /switch to another one first/, "it cannot be on the screen yet");
 });
 
 test("a dry run, no answer, and the answer no change nothing", () => {
@@ -97,6 +98,7 @@ test("an update replaces, adds and removes, keeps the person's files, and backs 
   const r = install();
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /1 new, 1 replaced, 1 removed/);
+  assert.match(r.out, /switch to another one first/);
   assert.equal(get(app, "mods/herdr-desk/base/kit.js"), "kit 2");
   assert.ok(has(app, "mods/herdr-desk/nav/main.js") && !has(app, "mods/herdr-desk/old"), "the file the layout dropped, and its folder, are gone");
   assert.equal(get(app, "mods/herdr-tools/usage/local.json"), '{"binary":"/x"}');

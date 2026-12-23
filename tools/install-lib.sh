@@ -13,6 +13,8 @@ FONTS="Herdr98Sans-Regular.ttf Herdr98Sans-Bold.ttf Herdr98VGA-Regular.ttf"
 
 say() { printf '%s\n' "$*"; }
 stop() { printf '%s: %s\n' "$(basename "$0")" "$*" >&2; exit 1; }
+# Herdr loads a mod again when one of its files changes: a layout on screen would run on half of them meanwhile.
+leave_first() { say "If $NAME is the layout on screen, switch to another one first: herdr-app do layout.switch '{\"name\":\"main\"}'"; }
 
 # Herdr's home, as Herdr itself finds it: HERDR_APP_HOME, else herdr-app under XDG_CONFIG_HOME or ~/.config.
 find_home() {

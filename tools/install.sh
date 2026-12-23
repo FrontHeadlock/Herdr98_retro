@@ -81,6 +81,7 @@ if [ "$BUILD" = 0 ]; then say "Fonts: already built"
 elif command -v uv >/dev/null 2>&1; then say "Fonts: to be built into $APP/fonts"
 else BUILD=0; say "Fonts: not built, as uv is not installed (https://docs.astral.sh/uv/). Until then the panels and terminals use Herdr's own font."; fi
 
+if [ -s "$WORK/changed" ] || [ -s "$WORK/gone" ]; then leave_first; fi
 if [ "$DRY" = 1 ]; then say "Dry run: nothing was changed."; exit 0; fi
 WRITE=0
 if [ -s "$WORK/new" ] || [ -s "$WORK/changed" ] || [ -s "$WORK/gone" ] || [ "$KEYS" = 1 ]; then WRITE=1; fi

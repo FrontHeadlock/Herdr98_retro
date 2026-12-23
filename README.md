@@ -101,6 +101,7 @@ The fonts are built from originals. The three Latin ones are not in this reposit
 ### Update
 
 ```sh
+herdr-app do layout.switch '{"name":"main"}'
 git pull
 tools/install.sh
 ```
